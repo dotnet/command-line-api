@@ -82,11 +82,17 @@ fi
         var shouldWriteDynamicCompleter = false;
         foreach (var option in command.HierarchicalOptions())
         {
+            var optionNames = option.Names().Where(IsZshOptionName).ToArray();
+            if (optionNames.Length == 0)
+            {
+                continue;
+            }
+
             var multiplicity = option.Arity.MaximumNumberOfValues > 1 ? "*" : "";
             var helpText = SanitizeHelp(option.Description);
             if (option.IsFlag())
             {
-                foreach (var name in option.Names())
+                foreach (var name in optionNames)
                 {
                     writer.WriteLine($"'{multiplicity}{name}[{helpText}]' \\");
                 }
@@ -99,7 +105,7 @@ fi
                 }
                 var argumentName = option.HelpName ?? " ";
                 var argumentValues = ZshValueExpression(option);
-                foreach (var name in option.Names())
+                foreach (var name in optionNames)
                 {
                     writer.Write($"'{multiplicity}{name}=[{helpText}]:{argumentName}");
                     WriteValueExpression(writer, argumentValues);
@@ -232,7 +238,7 @@ fi
         writer.WriteLine($"local result=$({binaryName} \"[{StateName}:${{#original_args}}]\" \"${{original_args}}\" 2>/dev/null)");
         writer.WriteLine("for line in ${(f)result}; do");
         writer.Indent++;
-        writer.WriteLine("completions+=(${(q)line})");
+        writer.WriteLine("""completions+=("$line")""");
         writer.Indent--;
         writer.WriteLine("done");
         writer.WriteLine("_describe 'completions' $completions && ret=0");
@@ -277,6 +283,8 @@ fi
         }
     }
 
+    private static bool IsZshOptionName(string name) => name.StartsWith("-", StringComparison.Ordinal);
+
     private static string SanitizeHelp(string? s) =>
         s?
             .Replace("\\", "\\\\")
@@ -289,6 +297,8 @@ fi
             .Replace("`", "\\`")
             .Replace("\r\n", " ")
             .Replace('\n', ' ')
+            .Replace('\r', ' ')
+            .Replace('\t', ' ')
             ?? "";
 
     private static string SanitizeValue(string? s)
