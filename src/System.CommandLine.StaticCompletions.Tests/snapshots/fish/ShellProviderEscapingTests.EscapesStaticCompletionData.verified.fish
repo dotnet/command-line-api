@@ -1,4 +1,4 @@
-﻿# fish completions for mycommand
+# fish completions for mycommand
 
 function _mycommand
     set -l tokens (commandline -opc)

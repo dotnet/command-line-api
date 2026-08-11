@@ -77,6 +77,7 @@ public class BashShellProvider : IShellProvider
         {
             writer.WriteLine(GenerateDynamicChoicesPrompt());
         }
+        writer.WriteLine(GenerateDeduplicatePrompt());
         writer.WriteLine("return");
         writer.Indent--;
         writer.WriteLine("fi");
@@ -123,6 +124,7 @@ public class BashShellProvider : IShellProvider
         {
             writer.WriteLine(GenerateDynamicChoicesPrompt());
         }
+        writer.WriteLine(GenerateDeduplicatePrompt());
         writer.Indent--;
         writer.WriteLine("}");
         writer.WriteLine();
@@ -142,6 +144,24 @@ public class BashShellProvider : IShellProvider
 
     private static string GenerateDynamicChoicesPrompt() =>
         """while IFS= read -r completion; do [[ $completion == "$cur"* ]] && COMPREPLY+=("$completion"); done < <(""" + GenerateDynamicCall() + ")";
+
+    private static string GenerateDeduplicatePrompt() =>
+        """
+        local -a unique_completions=()
+        for completion in "${COMPREPLY[@]}"; do
+            local duplicate=false
+            for existing in "${unique_completions[@]}"; do
+                if [[ "$existing" == "$completion" ]]; then
+                    duplicate=true
+                    break
+                fi
+            done
+            if [[ "$duplicate" == false ]]; then
+                unique_completions+=("$completion")
+            fi
+        done
+        COMPREPLY=("${unique_completions[@]}")
+        """;
 
     internal static string? GenerateOptionHandlers(Command command)
     {

@@ -1,4 +1,4 @@
-﻿# nushell completions for mycommand
+# nushell completions for mycommand
 # save this file and `source` it from your nushell config
 
 def "nu-complete mycommand" [context: string] {

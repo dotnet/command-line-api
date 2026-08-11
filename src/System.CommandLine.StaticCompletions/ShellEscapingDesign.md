@@ -366,6 +366,11 @@ Where a shell executable is available, tests should:
 Zsh tests must exercise the `_arguments` evaluation layer.
 Bash tests must exercise `compgen -W`.
 PowerShell tests must include unmatched wildcard syntax such as `[`.
+At least one execution test for each provider must include completion
+documentation containing shell metacharacters and record separators.
+If a required shell executable is unavailable, the test must be reported as
+skipped with the missing tool named; it must not pass by returning without
+assertions.
 
 ## Acceptance criteria
 

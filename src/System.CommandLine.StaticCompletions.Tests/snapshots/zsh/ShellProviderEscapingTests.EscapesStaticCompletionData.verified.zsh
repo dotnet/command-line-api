@@ -1,4 +1,4 @@
-﻿#compdef mycommand
+#compdef mycommand
 
 autoload -U is-at-least
 

@@ -1,4 +1,4 @@
-﻿#compdef my-app
+#compdef my-app
 
 autoload -U is-at-least
 

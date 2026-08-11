@@ -9,6 +9,20 @@ _mycommand() {
     
     if [[ $COMP_CWORD == "1" ]]; then
         while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+        local -a unique_completions=()
+for completion in "${COMPREPLY[@]}"; do
+    local duplicate=false
+    for existing in "${unique_completions[@]}"; do
+        if [[ "$existing" == "$completion" ]]; then
+            duplicate=true
+            break
+        fi
+    done
+    if [[ "$duplicate" == false ]]; then
+        unique_completions+=("$completion")
+    fi
+done
+COMPREPLY=("${unique_completions[@]}")
         return
     fi
     
@@ -20,6 +34,20 @@ _mycommand() {
     esac
     
     while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")
+    local -a unique_completions=()
+for completion in "${COMPREPLY[@]}"; do
+    local duplicate=false
+    for existing in "${unique_completions[@]}"; do
+        if [[ "$existing" == "$completion" ]]; then
+            duplicate=true
+            break
+        fi
+    done
+    if [[ "$duplicate" == false ]]; then
+        unique_completions+=("$completion")
+    fi
+done
+COMPREPLY=("${unique_completions[@]}")
 }
 
 
