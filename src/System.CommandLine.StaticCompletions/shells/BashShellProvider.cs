@@ -30,7 +30,7 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine();
         writer.Write($"complete -F {initialFunctionName} {command.Name}");
         writer.Flush();
-        return textWriter.ToString();
+        return textWriter.ToScript();
     }
 
     private void GenerateCommandsCompletions(

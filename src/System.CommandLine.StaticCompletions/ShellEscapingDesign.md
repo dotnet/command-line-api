@@ -238,6 +238,10 @@ Providers that write quoted text directly to the output apply the same rule whil
 Descriptions must follow the same record-boundary rule.
 A provider can use a separate description helper when its output format has additional constraints.
 
+Generated scripts must use line feed line endings only.
+Script templates are raw string literals, which take the line endings of the source checkout.
+Providers return their output through `ToScript`, which converts template CRLF sequences to LF.
+
 ## Shell-specific encoding
 
 Each provider must encode data at the last shell syntax boundary.

@@ -77,7 +77,7 @@ else
 fi
 """);
         writer.Flush();
-        return textWriter.ToString();
+        return textWriter.ToScript();
     }
 
     private static void GenerateOptionsAndArgumentsForCommand(string binaryName, string[] commandPathForThisCommand, Command command, IndentedTextWriter writer)

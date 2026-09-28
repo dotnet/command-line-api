@@ -56,7 +56,7 @@ public class FishShellProvider : IShellProvider
         writer.WriteLine($"complete -c {command.Name} -f -a '(_{safeName})'");
 
         writer.Flush();
-        return textWriter.ToString();
+        return textWriter.ToScript();
     }
 
     /// <summary>

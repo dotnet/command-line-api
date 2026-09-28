@@ -64,7 +64,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         writer.Indent--;
         writer.WriteLine("}");
         writer.Flush();
-        return textWriter.ToString();
+        return textWriter.ToScript();
     }
 
     private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText)

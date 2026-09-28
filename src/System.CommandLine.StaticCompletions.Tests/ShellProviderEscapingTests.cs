@@ -42,4 +42,21 @@ public class ShellProviderEscapingTests(ITestOutputHelper log)
 
         await provider.Verify(new Command("mycommand") { option, argument }, log);
     }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void GeneratedScriptsUseLineFeedLineEndings(IShellProvider provider)
+    {
+        var option = new Option<string>("--option") { Description = "option\r\ndescription" };
+        option.CompletionSources.Add(_ => [new("line\r\nbreak"), new("carriage\rreturn")]);
+        var argument = new Argument<string>("argument");
+        argument.CompletionSources.Add(_ => [new("value")]);
+        var dynamicArgument = new Argument<string>("dynamic");
+        dynamicArgument.CompletionSources.Add(context => [new(context.WordToComplete)]);
+        var subcommand = new Command("sub", "sub\r\ndescription") { new Option<bool>("--flag") };
+
+        var script = provider.GenerateCompletions(new Command("mycommand") { option, argument, dynamicArgument, subcommand });
+
+        Assert.DoesNotContain('\r', script);
+    }
 }

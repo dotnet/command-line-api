@@ -31,6 +31,6 @@ public class NushellShellProvider : IShellProvider
             export extern "{{binary}}" [
                 ...command: string@"nu-complete {{binary}}"
             ]
-            """;
+            """.ReplaceLineEndings("\n");
     }
 }

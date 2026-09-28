@@ -168,6 +168,17 @@ public static class HelpExtensions
         writer.Write(OuterQuote);
     }
 
+    /// <summary>
+    /// Returns the generated script with LF line endings only.
+    /// </summary>
+    /// <remarks>
+    /// Multi-line raw string literals take the line endings of the source file, so a Windows checkout would
+    /// otherwise embed CR characters, which break POSIX shells. Completion text is normalized before it is written,
+    /// so every remaining CRLF comes from the script template.
+    /// </remarks>
+    internal static string ToScript(this StringWriter writer) =>
+        writer.GetStringBuilder().Replace("\r\n", "\n").ToString();
+
     internal static string NormalizeCompletionText(this string value)
     {
         // most completion text needs no normalization; a vectorized search avoids touching a buffer at all
