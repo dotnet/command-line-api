@@ -52,6 +52,8 @@ public class FishShellProvider : IShellProvider
         writer.WriteLine("end");
         writer.WriteLine();
 
+        // register the function for the command: -f turns off fish's default file completion,
+        // and -a runs the function to produce the candidates
         writer.WriteLine($"complete -c {command.Name} -f -a '(_{safeName})'");
 
         writer.Flush();
@@ -402,6 +404,11 @@ public class FishShellProvider : IShellProvider
         WriteCandidate(writer, label, desc);
     }
 
+    /// <summary>
+    /// Writes a <c>printf</c> call that prints one candidate line: the candidate, then a tab and the description when
+    /// there is one. Fish reads the text after the tab as the description. The candidate and description are
+    /// <c>printf</c> arguments, never part of the format string, so <c>%</c> and backslashes in them print literally.
+    /// </summary>
     private static void WriteCandidate(IndentedTextWriter writer, string label, string? description)
     {
         if (!string.IsNullOrEmpty(description))
@@ -425,6 +432,12 @@ public class FishShellProvider : IShellProvider
     /// to resolve dynamic completions.
     /// Uses the actual command from the command line ($tokens[1]) so it works regardless of how the binary was invoked.
     /// </summary>
+    /// <remarks>
+    /// <c>command</c> runs the binary and skips any fish function with the same name. <c>commandline -C</c> is the cursor
+    /// position, and <c>commandline -cp</c> is the current process's command line up to the cursor. Fish passes each
+    /// command substitution as one argument, and prints the application's output lines as candidates without evaluating
+    /// them. <c>2&gt;/dev/null</c> keeps application errors out of the terminal.
+    /// </remarks>
     private const string DynamicCall =
         """command $tokens[1] "[suggest:"(commandline -C)"]" (commandline -cp) 2>/dev/null""";
 

@@ -28,6 +28,7 @@ public class BashShellProvider : IShellProvider
         GenerateCommandsCompletions([], command, isNestedCommand: false, writer);
         writer.WriteLine();
         writer.WriteLine();
+        // register the root function as the completion function (-F) for the binary name
         writer.Write($"complete -F {initialFunctionName} {command.Name}");
         writer.Flush();
         return textWriter.ToScript();
@@ -41,6 +42,8 @@ public class BashShellProvider : IShellProvider
     {
         var functionName = command.FunctionName(parentCommandNames).MakeSafeFunctionName();
 
+        // Each nested function receives the index in COMP_WORDS of its own command word as $1.
+        // dollarOne is that index, and subcommandArgument is the index passed to a subcommand's function.
         var dollarOne = !isNestedCommand ? "1" : "$1";
         var subcommandArgument = !isNestedCommand ? "2" : "$(($1+1))";
 
@@ -81,10 +84,7 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine();
         writer.Indent++;
 
-        // set up state
-        writer.WriteLine("""cur="${COMP_WORDS[COMP_CWORD]}" """);
-        writer.WriteLine("""prev="${COMP_WORDS[COMP_CWORD-1]}" """);
-        writer.WriteLine("COMPREPLY=()");
+        WriteState(writer);
         writer.WriteLine();
 
         // fill in a set of completions for all of the subcommands and flag options for the top-level command
@@ -151,14 +151,63 @@ public class BashShellProvider : IShellProvider
     }
 
     /// <summary>
-    /// Reads candidates from the application's <c>[suggest]</c> directive to resolve dynamic completions.
+    /// Initializes the completion state at the start of each completion function:
+    /// <c>cur</c> is the word being completed, <c>prev</c> is the word before it (used to find the option whose
+    /// value is being completed), and <c>COMPREPLY</c>, the array bash reads the candidates from, starts empty.
     /// </summary>
+    private static void WriteState(IndentedTextWriter writer)
+    {
+        // each line is written separately so that IndentedTextWriter indents every line
+        writer.WriteLine("""cur="${COMP_WORDS[COMP_CWORD]}" """);
+        writer.WriteLine("""prev="${COMP_WORDS[COMP_CWORD-1]}" """);
+        writer.WriteLine("COMPREPLY=()");
+    }
+
+    /// <summary>
+    /// Adds the candidates that the application's <c>[suggest]</c> directive returns for dynamic completions.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>${COMP_WORDS[0]}</c> runs the binary as the user typed it, so the call works for any install location.</item>
+    /// <item><c>[suggest:${COMP_POINT}]</c> passes the cursor position, and <c>${COMP_LINE}</c> passes the whole command line as one argument.</item>
+    /// <item>Each output line is one candidate. <c>IFS= read -r</c> keeps spaces and backslashes, and the
+    /// <c>while</c> loop adds candidates to <c>COMPREPLY</c> as data, never through word splitting or <c>eval</c>.</item>
+    /// <item>Only candidates that start with <c>$cur</c> are kept, because bash does not filter <c>COMPREPLY</c> itself.</item>
+    /// <item><c>2&gt;/dev/null</c> keeps application errors out of the terminal while the user types.</item>
+    /// </list>
+    /// </remarks>
     private const string DynamicChoicesPrompt =
         """while IFS= read -r completion; do [[ $completion == "$cur"* ]] && COMPREPLY+=("$completion"); done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
+    /// <summary>
+    /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>compgen -W</c> parses <c>$opts</c> as shell words, so each word in <c>$opts</c> is single-quoted
+    /// (see <see cref="WriteStaticWordList"/>). <c>compgen</c> prints one match per line, and the <c>read</c> loop adds
+    /// each line to <c>COMPREPLY</c> unchanged, so a match that contains spaces stays one candidate.
+    /// </remarks>
     private const string OptsChoicesPrompt =
         """while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")""";
 
+    /// <summary>
+    /// The text before the word list of an option-value completion. It works like <see cref="OptsChoicesPrompt"/>,
+    /// but the option's static values are written inline instead of read from <c>$opts</c>.
+    /// </summary>
+    private const string StaticChoicesPromptStart =
+        """while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W """;
+
+    /// <summary>
+    /// The text after the word list of an option-value completion: it keeps only the values that start with <c>$cur</c>.
+    /// </summary>
+    private const string StaticChoicesPromptEnd =
+        """ -- "$cur")""";
+
+    /// <summary>
+    /// Removes duplicate candidates from <c>COMPREPLY</c> and keeps the first occurrence of each.
+    /// Static and dynamic sources can return the same value, and bash would otherwise show it twice.
+    /// The comparison is a quoted string comparison, so candidates are never treated as patterns.
+    /// </summary>
     private const string DeduplicatePrompt =
         """
         local -a unique_completions=()
@@ -242,9 +291,9 @@ public class BashShellProvider : IShellProvider
             }
             else
             {
-                writer.Write("""while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W """);
+                writer.Write(StaticChoicesPromptStart);
                 WriteStaticWordList(writer, staticCompletions!);
-                writer.WriteLine(""" -- "$cur")""");
+                writer.WriteLine(StaticChoicesPromptEnd);
             }
             writer.WriteLine("return");
             writer.Indent--;

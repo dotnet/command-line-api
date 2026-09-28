@@ -25,6 +25,41 @@ public class PowerShellShellProvider : IShellProvider
 
         using var textWriter = new StringWriter { NewLine = "\n" };
         using var writer = new IndentedTextWriter(textWriter);
+        WriteCompleterPreamble(binaryName, writer);
+        writer.WriteLine();
+        writer.Indent++;
+
+        writer.WriteLine("$completions = @()");
+        writer.WriteLine("switch ($command) {");
+        writer.Indent++;
+        GenerateSubcommandCompletions([], writer, command);
+
+        writer.Indent--;
+        writer.WriteLine("}");
+        WriteFilterAndSort(writer);
+
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.Flush();
+        return textWriter.ToScript();
+    }
+
+    /// <summary>
+    /// Writes the start of the argument completer and the code that finds the subcommand path.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>Register-ArgumentCompleter -Native</c> registers a script block for a native (non-PowerShell) command.
+    /// PowerShell passes it the word being completed, the syntax tree of the command, and the cursor position.</item>
+    /// <item>The loop collects the command elements that are bare words, up to the first option, quoted or
+    /// expression element, or the word being completed. They are joined with <c>;</c> into <c>$command</c>, for
+    /// example <c>tool;sub;leaf</c>, which the <c>switch</c> written by <see cref="GenerateStaticCompletionsForCommand"/>
+    /// compares with each command path. Only elements that PowerShell has already parsed as bare-word constants are used,
+    /// so the user's input is never evaluated.</item>
+    /// </list>
+    /// </remarks>
+    private static void WriteCompleterPreamble(string binaryName, IndentedTextWriter writer)
+    {
         writer.WriteLine(
 $$$"""
 using namespace System.Management.Automation
@@ -47,25 +82,24 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             $element.Value
         }) -join ';'
 """);
-        writer.WriteLine();
-        writer.Indent++;
-
-        writer.WriteLine("$completions = @()");
-        writer.WriteLine("switch ($command) {");
-        writer.Indent++;
-        GenerateSubcommandCompletions([], writer, command);
-
-        writer.Indent--;
-        writer.WriteLine("}");
-        writer.WriteLine("$escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)");
-        writer.WriteLine("$completions | Where-Object -FilterScript { $_.CompletionText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText");
-
-        writer.Indent--;
-        writer.WriteLine("}");
-        writer.Flush();
-        return textWriter.ToScript();
     }
 
+    /// <summary>
+    /// Returns the completions that start with the word being completed, sorted by their display text.
+    /// <c>[WildcardPattern]::Escape</c> makes wildcard characters in the typed word (<c>*</c>, <c>?</c>, <c>[</c>, and <c>]</c>)
+    /// match literally in the <c>-like</c> comparison.
+    /// </summary>
+    private static void WriteFilterAndSort(IndentedTextWriter writer)
+    {
+        writer.WriteLine("$escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)");
+        writer.WriteLine("$completions | Where-Object -FilterScript { $_.CompletionText -like \"$escapedWordToComplete*\" } | Sort-Object -Property ListItemText");
+    }
+
+    /// <summary>
+    /// Writes one <c>[CompletionResult]::new(completionText, listItemText, resultType, toolTip)</c> entry.
+    /// <paramref name="value"/> is the text that PowerShell inserts, <paramref name="name"/> is the text in the
+    /// completion list, and every string is a single-quoted PowerShell literal, so no value is evaluated.
+    /// </summary>
     private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText)
     {
         writer.Write("[CompletionResult]::new(");
@@ -175,6 +209,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// </summary>
     private static void GenerateStaticCompletionsForCommand(string[] commandPath, Command command, IndentedTextWriter writer)
     {
+        // the switch case label is the ';'-joined command path that WriteCompleterPreamble computes
         writer.Write('\'');
         writer.WriteJoined(commandPath, ";");
         writer.WriteLine("' {");
@@ -219,6 +254,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             GenerateDynamicCompletionsCall(commandPath[0], writer);
         }
 
+        // stop the switch at the first matching command path
         writer.WriteLine("break");
         writer.Indent--;
         writer.WriteLine("}");
@@ -228,6 +264,16 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// Generate a call that invokes the application's <c>[suggest]</c> directive to produce dynamic argument completions,
     /// then binds the returned values as CompletionResults.
     /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>&amp; 'binary'</c> runs the binary with the call operator. The directive and the command text
+    /// (<c>$commandAst.ToString()</c>) are passed as arguments, so the user's input is not evaluated.</item>
+    /// <item><c>$cursorPosition</c> is the cursor offset that PowerShell gives the completer.</item>
+    /// <item>Each output line is one candidate. Lines that start with <c>-</c> or <c>/</c> are options,
+    /// which the static completions already contain, so they are removed.</item>
+    /// <item>Each candidate becomes a <c>CompletionResult</c> object, so it is data, never script text.</item>
+    /// </list>
+    /// </remarks>
     private static void GenerateDynamicCompletionsCall(string binaryName, IndentedTextWriter writer)
     {
         writer.WriteLine("$text = $commandAst.ToString()");
