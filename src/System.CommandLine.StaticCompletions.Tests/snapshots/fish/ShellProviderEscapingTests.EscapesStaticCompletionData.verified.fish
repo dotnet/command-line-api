@@ -1,4 +1,4 @@
-# fish completions for mycommand
+﻿# fish completions for mycommand
 
 function _mycommand
     set -l tokens (commandline -opc)
@@ -44,6 +44,7 @@ function _mycommand
                             printf '%s\n' 'semi;pipe|amp&parens()brackets[]colon:glob*?'
                             printf '%s\n' 'single\'quote'
                             printf '%s\n' 'tab value'
+                            printf '%s\n' 'typographic‘single’quotes‚and‛more'
                             printf '%s\n' 'value with spaces'
                             printf '%s\n' '`command`'
                             return
@@ -64,6 +65,7 @@ function _mycommand
             printf '%s\n' 'semi;pipe|amp&parens()brackets[]colon:glob*?'
             printf '%s\n' 'single\'quote'
             printf '%s\n' 'tab value'
+            printf '%s\n' 'typographic‘single’quotes‚and‛more'
             printf '%s\n' 'value with spaces'
             printf '%s\n' '`command`'
     end

@@ -1,4 +1,4 @@
-using namespace System.Management.Automation
+﻿using namespace System.Management.Automation
 using namespace System.Management.Automation.Language
 
 Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
@@ -32,6 +32,7 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
                 [CompletionResult]::new('semi;pipe|amp&parens()brackets[]colon:glob*?', 'semi;pipe|amp&parens()brackets[]colon:glob*?', [CompletionResultType]::ParameterValue, 'semi;pipe|amp&parens()brackets[]colon:glob*?')
                 [CompletionResult]::new('single''quote', 'single''quote', [CompletionResultType]::ParameterValue, 'single''quote')
                 [CompletionResult]::new('tab value', 'tab value', [CompletionResultType]::ParameterValue, 'tab value')
+                [CompletionResult]::new('typographic‘‘single’’quotes‚‚and‛‛more', 'typographic‘‘single’’quotes‚‚and‛‛more', [CompletionResultType]::ParameterValue, 'typographic‘‘single’’quotes‚‚and‛‛more')
                 [CompletionResult]::new('value with spaces', 'value with spaces', [CompletionResultType]::ParameterValue, 'value with spaces')
                 [CompletionResult]::new('`command`', '`command`', [CompletionResultType]::ParameterValue, '`command`')
             )

@@ -19,6 +19,7 @@ public class ShellProviderEscapingTests(ITestOutputHelper log)
         [
             new("value with spaces"),
             new("single'quote"),
+            new("typographic\u2018single\u2019quotes\u201Aand\u201Bmore"),
             new("double\"quote"),
             new(@"back\slash"),
             new("$variable"),

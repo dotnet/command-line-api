@@ -3,10 +3,12 @@
 
 namespace System.CommandLine.StaticCompletions.Shells;
 
+using System.Buffers;
 using System.CodeDom.Compiler;
 using System.CommandLine;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
+using System.Text;
 
 public class PowerShellShellProvider : IShellProvider
 {
@@ -82,8 +84,30 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     private static string SanitizeHelpText(string value) =>
         value.ReplaceLineEndings(" ");
 
-    private static string PowerShellSingleQuote(string value) =>
-        $"'{value.NormalizeCompletionText().Replace("'", "''")}'";
+    private static string PowerShellSingleQuote(string value)
+    {
+        var normalized = value.NormalizeCompletionText();
+        if (!normalized.AsSpan().ContainsAny(s_singleQuoteCharacters))
+        {
+            return $"'{normalized}'";
+        }
+
+        var quoted = new StringBuilder(normalized.Length + 8).Append('\'');
+        foreach (var character in normalized)
+        {
+            // PowerShell treats the typographic single quotes as quote delimiters too, so every
+            // quote-like character is escaped by doubling it.
+            if (s_singleQuoteCharacters.Contains(character))
+            {
+                quoted.Append(character);
+            }
+            quoted.Append(character);
+        }
+        return quoted.Append('\'').ToString();
+    }
+
+    // U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9, and U+201B high-reversed-9 single quotation marks
+    private static readonly SearchValues<char> s_singleQuoteCharacters = SearchValues.Create("'\u2018\u2019\u201A\u201B");
 
     /// <summary>
     /// Generations completion-list items for the names of the given option. Typically used by commands/subcommands for static lookup lists.

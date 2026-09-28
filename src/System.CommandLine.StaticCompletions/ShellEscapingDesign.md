@@ -300,7 +300,9 @@ The PowerShell provider must:
 
 1. Normalize completion text.
 2. Emit each value as a PowerShell single-quoted string.
-3. Encode an apostrophe as two apostrophes.
+3. Encode each single-quote character by doubling it.
+   PowerShell also treats the typographic quotes U+2018, U+2019, U+201A, and U+201B as single quotes.
+   Localized descriptions often contain these characters.
 4. Normalize tooltip line endings.
 5. Escape `$wordToComplete` with `WildcardPattern.Escape` before using `-like`.
 

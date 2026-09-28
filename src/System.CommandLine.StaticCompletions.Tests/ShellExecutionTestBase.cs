@@ -36,6 +36,8 @@ public abstract class ShellExecutionTestBase
         "static space",
         "static 'quote'",
         $"$(touch {sideEffectPath})",
+        // PowerShell treats typographic single quotes as string delimiters
+        $"static\u2019 + (New-Item {sideEffectPath}) + \u2018quote",
         @"static*?[abc]\value"
     ];
 
