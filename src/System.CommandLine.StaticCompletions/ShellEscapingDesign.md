@@ -233,6 +233,7 @@ Before shell-specific quoting, replace these characters with one space:
 - Tab.
 
 `NormalizeCompletionText` implements this rule for generated static candidates.
+Providers that write quoted text directly to the output apply the same rule while they write.
 
 Descriptions must follow the same record-boundary rule.
 A provider can use a separate description helper when its output format has additional constraints.

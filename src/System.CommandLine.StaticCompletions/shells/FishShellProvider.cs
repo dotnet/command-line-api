@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.CodeDom.Compiler;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
@@ -29,9 +30,13 @@ public class FishShellProvider : IShellProvider
         writer.WriteLine();
 
         // Collect all commands in a flat list and assign numeric state IDs
-        var states = new List<(int id, Command cmd)>();
+        var states = new List<State>();
         CollectStates(command, states);
-        var stateIdByCommand = states.ToDictionary(s => s.cmd, s => s.id);
+        var stateIdByCommand = new Dictionary<Command, int>(states.Count);
+        foreach (var state in states)
+        {
+            stateIdByCommand.Add(state.Command, state.Id);
+        }
 
         // Write the main completion function
         writer.WriteLine($"function _{safeName}");
@@ -55,13 +60,21 @@ public class FishShellProvider : IShellProvider
     }
 
     /// <summary>
+    /// A completion state for one visible command. Subcommands and options are computed once
+    /// because every section of the generated script needs them.
+    /// </summary>
+    private sealed record State(int Id, Command Command, Command[] Subcommands, Option[] Options, bool HasValueOptions);
+
+    /// <summary>
     /// Recursively collect all visible commands into a flat list with numeric state IDs.
     /// State 0 is the root command.
     /// </summary>
-    private static void CollectStates(Command cmd, List<(int id, Command cmd)> states)
+    private static void CollectStates(Command cmd, List<State> states)
     {
-        states.Add((states.Count, cmd));
-        foreach (var sub in cmd.Subcommands.Where(c => !c.Hidden))
+        var subcommands = cmd.Subcommands.Where(c => !c.Hidden).ToArray();
+        var options = cmd.HierarchicalOptions().ToArray();
+        states.Add(new State(states.Count, cmd, subcommands, options, options.Any(o => !o.IsFlag())));
+        foreach (var sub in subcommands)
         {
             CollectStates(sub, states);
         }
@@ -82,12 +95,14 @@ public class FishShellProvider : IShellProvider
     // System.CommandLine uses 100_000 as its internal sentinel for ZeroOrMore/OneOrMore.
     private const int UnboundedArityThreshold = 100_000;
 
+    private static readonly SearchValues<char> s_fishQuotedSpecialCharacters = SearchValues.Create("\\'\r\n\t");
+
     /// <summary>
     /// Generate the state machine that walks completed tokens to determine which subcommand context we're in.
     /// For each state, we check if the current word matches a known subcommand (transitioning to that subcommand's state)
     /// or a value-taking option (skipping tokens for the option's value(s), respecting the option's arity).
     /// </summary>
-    private static void WriteStateWalker(IndentedTextWriter writer, List<(int id, Command cmd)> states, Dictionary<Command, int> stateIdByCommand)
+    private static void WriteStateWalker(IndentedTextWriter writer, List<State> states, Dictionary<Command, int> stateIdByCommand)
     {
         writer.WriteLine("set -l state 0");
         writer.WriteLine("set -l i 2"); // start after the command name (fish arrays are 1-based)
@@ -98,18 +113,16 @@ public class FishShellProvider : IShellProvider
         writer.WriteLine("switch $state");
         writer.Indent++;
 
-        foreach (var (stateId, cmd) in states)
+        foreach (var state in states)
         {
-            var visibleSubs = cmd.Subcommands.Where(c => !c.Hidden).ToArray();
-            var valueOptions = cmd.HierarchicalOptions()
-                .Where(o => !o.Hidden && !o.IsFlag())
-                .ToArray();
+            var visibleSubs = state.Subcommands;
 
             // Skip states that have no transitions to emit
-            if (visibleSubs.Length == 0 && valueOptions.Length == 0)
+            if (visibleSubs.Length == 0 && !state.HasValueOptions)
                 continue;
 
-            writer.WriteLine($"case {stateId}");
+            writer.Write("case ");
+            writer.WriteLine(state.Id);
             writer.Indent++;
             writer.WriteLine("switch $word");
             writer.Indent++;
@@ -117,22 +130,28 @@ public class FishShellProvider : IShellProvider
             // Subcommand transitions
             foreach (var sub in visibleSubs)
             {
-                var subStateId = stateIdByCommand[sub];
-                var names = string.Join(" ", sub.Names());
-                writer.WriteLine($"case {names}");
+                writer.Write("case ");
+                WriteNames(writer, sub.Names());
+                writer.WriteLine();
                 writer.Indent++;
-                writer.WriteLine($"set state {subStateId}");
+                writer.WriteLine($"set state {stateIdByCommand[sub]}");
                 writer.Indent--;
             }
 
             // Single-value options (arity exactly 1): skip the next token
-            var singleValueNames = valueOptions
-                .Where(o => o.Arity.MaximumNumberOfValues == 1)
-                .SelectMany(o => o.Names())
-                .ToArray();
-            if (singleValueNames.Length > 0)
+            var wroteSingleValueCase = false;
+            foreach (var option in state.Options)
             {
-                writer.WriteLine($"case {string.Join(" ", singleValueNames)}");
+                if (option.IsFlag() || option.Arity.MaximumNumberOfValues != 1)
+                    continue;
+
+                writer.Write(wroteSingleValueCase ? " " : "case ");
+                WriteNames(writer, option.Names());
+                wroteSingleValueCase = true;
+            }
+            if (wroteSingleValueCase)
+            {
+                writer.WriteLine();
                 writer.Indent++;
                 writer.WriteLine("set i (math $i + 1)");
                 writer.Indent--;
@@ -140,13 +159,23 @@ public class FishShellProvider : IShellProvider
 
             // Multi-value options (arity > 1): skip up to N tokens, stopping at option-like tokens.
             // Group by arity so options with the same max can share a case branch.
-            var multiValueByArity = valueOptions
-                .Where(o => o.Arity.MaximumNumberOfValues > 1)
+            var multiValueByArity = state.Options
+                .Where(o => !o.IsFlag() && o.Arity.MaximumNumberOfValues > 1)
                 .GroupBy(o => o.Arity.MaximumNumberOfValues);
             foreach (var group in multiValueByArity)
             {
-                var names = string.Join(" ", group.SelectMany(o => o.Names()));
-                writer.WriteLine($"case {names}");
+                writer.Write("case ");
+                var first = true;
+                foreach (var option in group)
+                {
+                    if (!first)
+                    {
+                        writer.Write(' ');
+                    }
+                    WriteNames(writer, option.Names());
+                    first = false;
+                }
+                writer.WriteLine();
                 writer.Indent++;
                 WriteMultiValueSkipLoop(writer, group.Key);
                 writer.Indent--;
@@ -208,10 +237,9 @@ public class FishShellProvider : IShellProvider
     /// multi-value options (e.g. <c>--sources foo bar</c> with arity 3 still offers completions
     /// for the third value).
     /// </summary>
-    private static void WriteOptionValueCompletions(IndentedTextWriter writer, List<(int id, Command cmd)> states)
+    private static void WriteOptionValueCompletions(IndentedTextWriter writer, List<State> states)
     {
-        var hasAnyValueOptions = states.Any(s =>
-            s.cmd.HierarchicalOptions().Any(o => !o.Hidden && !o.IsFlag()));
+        var hasAnyValueOptions = states.Any(s => s.HasValueOptions);
 
         if (!hasAnyValueOptions) return;
 
@@ -241,45 +269,46 @@ public class FishShellProvider : IShellProvider
         writer.WriteLine("switch $state");
         writer.Indent++;
 
-        foreach (var (stateId, cmd) in states)
+        foreach (var state in states)
         {
-            var valueOptions = cmd.HierarchicalOptions()
-                .Where(o => !o.Hidden && !o.IsFlag())
-                .ToArray();
-
-            if (valueOptions.Length == 0)
+            if (!state.HasValueOptions)
                 continue;
 
-            writer.WriteLine($"case {stateId}");
+            writer.Write("case ");
+            writer.WriteLine(state.Id);
             writer.Indent++;
             writer.WriteLine("switch $opt");
             writer.Indent++;
 
-            foreach (var option in valueOptions)
+            foreach (var option in state.Options)
             {
-                var names = string.Join(" ", option.Names());
+                if (option.IsFlag())
+                    continue;
+
                 var maxValues = option.Arity.MaximumNumberOfValues;
                 bool isBounded = maxValues < UnboundedArityThreshold;
 
-                writer.WriteLine($"case {names}");
+                writer.Write("case ");
+                WriteNames(writer, option.Names());
+                writer.WriteLine();
                 writer.Indent++;
 
                 // For bounded options, check that we haven't exceeded the arity.
                 // For unbounded options, always offer completions (any number of values is valid).
                 if (isBounded)
                 {
-                    writer.WriteLine($"if test $values_after -lt {maxValues}");
+                    writer.Write("if test $values_after -lt ");
+                    writer.WriteLine(maxValues);
                     writer.Indent++;
                 }
 
                 if (option.IsDynamic)
                 {
-                    writer.WriteLine(GenerateDynamicCall());
+                    writer.WriteLine(DynamicCall);
                 }
                 else
                 {
-                    var completions = option.GetCompletions(CompletionContext.Empty).ToArray();
-                    foreach (var c in completions)
+                    foreach (var c in option.GetCompletions(CompletionContext.Empty))
                     {
                         WriteCompletionCandidate(writer, c);
                     }
@@ -311,43 +340,47 @@ public class FishShellProvider : IShellProvider
     /// Generate the main completion output for each state.
     /// Emits subcommands, options, and positional argument completions for the current context.
     /// </summary>
-    private static void WriteStateCompletions(IndentedTextWriter writer, List<(int id, Command cmd)> states)
+    private static void WriteStateCompletions(IndentedTextWriter writer, List<State> states)
     {
         writer.WriteLine("switch $state");
         writer.Indent++;
 
-        foreach (var (stateId, cmd) in states)
+        foreach (var state in states)
         {
-            writer.WriteLine($"case {stateId}");
+            writer.Write("case ");
+            writer.WriteLine(state.Id);
             writer.Indent++;
 
             // Subcommand completions
-            foreach (var sub in cmd.Subcommands.Where(c => !c.Hidden))
+            foreach (var sub in state.Subcommands)
             {
-                WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                WriteCandidate(writer, sub.Name, sub.Description);
             }
 
             // Option completions - emit all aliases so both -h and --help are completable
-            foreach (var option in cmd.HierarchicalOptions().Where(o => !o.Hidden))
+            foreach (var option in state.Options)
             {
-                var desc = SanitizeDescription(option.Description);
                 foreach (var name in option.Names())
                 {
-                    WriteCandidate(writer, name, desc);
+                    WriteCandidate(writer, name, option.Description);
                 }
             }
 
             // Positional argument completions
-            foreach (var arg in cmd.Arguments.Where(a => !a.Hidden))
+            foreach (var arg in state.Command.Arguments)
             {
+                if (arg.Hidden)
+                {
+                    continue;
+                }
+
                 if (arg.IsDynamic)
                 {
-                    writer.WriteLine(GenerateDynamicCall());
+                    writer.WriteLine(DynamicCall);
                 }
                 else
                 {
-                    var completions = arg.GetCompletions(CompletionContext.Empty).ToArray();
-                    foreach (var c in completions)
+                    foreach (var c in arg.GetCompletions(CompletionContext.Empty))
                     {
                         WriteCompletionCandidate(writer, c);
                     }
@@ -374,33 +407,83 @@ public class FishShellProvider : IShellProvider
 
     private static void WriteCandidate(IndentedTextWriter writer, string label, string? description)
     {
-        label = label.NormalizeCompletionText();
         if (!string.IsNullOrEmpty(description))
-            writer.WriteLine($"printf '%s\\t%s\\n' {FishEscape(label)} {FishEscape(SanitizeDescription(description))}");
+        {
+            writer.Write("printf '%s\\t%s\\n' ");
+            WriteFishQuoted(writer, label);
+            writer.Write(' ');
+            WriteFishQuoted(writer, description);
+            writer.WriteLine();
+        }
         else
-            writer.WriteLine($"printf '%s\\n' {FishEscape(label)}");
+        {
+            writer.Write("printf '%s\\n' ");
+            WriteFishQuoted(writer, label);
+            writer.WriteLine();
+        }
     }
 
     /// <summary>
-    /// Generate a dynamic completion call that invokes the application's <c>[suggest]</c> directive
+    /// A dynamic completion call that invokes the application's <c>[suggest]</c> directive
     /// to resolve dynamic completions.
     /// Uses the actual command from the command line ($tokens[1]) so it works regardless of how the binary was invoked.
     /// </summary>
-    internal static string GenerateDynamicCall()
+    private const string DynamicCall =
+        """command $tokens[1] "[suggest:"(commandline -C)"]" (commandline -cp) 2>/dev/null""";
+
+    private static void WriteNames(IndentedTextWriter writer, string[] names)
     {
-        return """command $tokens[1] "[suggest:"(commandline -C)"]" (commandline -cp) 2>/dev/null""";
+        for (var index = 0; index < names.Length; index++)
+        {
+            if (index > 0)
+            {
+                writer.Write(' ');
+            }
+            writer.Write(names[index]);
+        }
     }
 
-    /// <summary>
-    /// Escape a string for use in a fish single-quoted string.
-    /// Fish single-quoted strings support \' and \\ as escape sequences.
-    /// </summary>
-    internal static string FishEscape(string? s)
+    private static void WriteFishQuoted(IndentedTextWriter writer, string? value)
     {
-        if (string.IsNullOrEmpty(s)) return "''";
-        return "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
+        writer.Write('\'');
+
+        if (value is not null && !value.AsSpan().ContainsAny(s_fishQuotedSpecialCharacters))
+        {
+            writer.Write(value);
+        }
+        else if (value is not null)
+        {
+            for (var index = 0; index < value.Length; index++)
+            {
+                var character = value[index];
+
+                switch (character)
+                {
+                    case '\\':
+                        writer.Write("\\\\");
+                        break;
+                    case '\'':
+                        writer.Write("\\'");
+                        break;
+                    case '\r':
+                        writer.Write(' ');
+                        if (index + 1 < value.Length && value[index + 1] == '\n')
+                        {
+                            index++;
+                        }
+                        break;
+                    case '\n':
+                    case '\t':
+                        writer.Write(' ');
+                        break;
+                    default:
+                        writer.Write(character);
+                        break;
+                }
+            }
+        }
+
+        writer.Write('\'');
     }
 
-    private static string SanitizeDescription(string? s) =>
-        s?.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ') ?? "";
 }

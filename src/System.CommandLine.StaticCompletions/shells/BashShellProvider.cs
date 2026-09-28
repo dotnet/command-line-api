@@ -21,16 +21,23 @@ public class BashShellProvider : IShellProvider
     public string GenerateCompletions(Command command)
     {
         var initialFunctionName = command.FunctionName().MakeSafeFunctionName();
-        return
-            $"""
-            #!/usr/bin/env bash
-            {GenerateCommandsCompletions([], command, isNestedCommand: false)}
-
-            complete -F {initialFunctionName} {command.Name}
-            """;
+        using var textWriter = new StringWriter { NewLine = "\n" };
+        using var writer = new IndentedTextWriter(textWriter);
+        writer.WriteLine("#!/usr/bin/env bash");
+        writer.WriteLine();
+        GenerateCommandsCompletions([], command, isNestedCommand: false, writer);
+        writer.WriteLine();
+        writer.WriteLine();
+        writer.Write($"complete -F {initialFunctionName} {command.Name}");
+        writer.Flush();
+        return textWriter.ToString();
     }
 
-    private string GenerateCommandsCompletions(string[] parentCommandNames, Command command, bool isNestedCommand)
+    private void GenerateCommandsCompletions(
+        string[] parentCommandNames,
+        Command command,
+        bool isNestedCommand,
+        IndentedTextWriter writer)
     {
         var functionName = command.FunctionName(parentCommandNames).MakeSafeFunctionName();
 
@@ -39,19 +46,35 @@ public class BashShellProvider : IShellProvider
 
         // generate the words for options and subcommands
         var visibleSubcommands = command.Subcommands.Where(c => !c.Hidden).ToArray();
+        var completionWords = new List<string>();
+        foreach (var subcommand in visibleSubcommands)
+        {
+            completionWords.Add(subcommand.Name);
+        }
         // notably, do not generate completions for all option aliases - since a user is tab-completing we can use the longest forms
-        var completionOptions = command.HierarchicalOptions().Where(o => !o.Hidden).Select(o => o.Name).ToArray();
-        var completionSubcommands = visibleSubcommands.Select(x => x.Name).ToArray();
-        var visibleArguments = command.Arguments.Where(a => !a.Hidden).ToArray();
-        var hasDynamicArguments = visibleArguments.Any(a => a.IsDynamic);
-        var positionalArgumentCompletions = visibleArguments
-            .Where(a => !a.IsDynamic)
-            .SelectMany(a => a.GetCompletions(CompletionContext.Empty))
-            .Select(c => c.InsertText ?? c.Label);
-        string[] completionWords = [.. completionSubcommands, .. completionOptions, .. positionalArgumentCompletions];
+        foreach (var option in command.HierarchicalOptions())
+        {
+            completionWords.Add(option.Name);
+        }
+        var hasDynamicArguments = false;
+        foreach (var argument in command.Arguments)
+        {
+            if (argument.Hidden)
+            {
+                continue;
+            }
 
-        using var textWriter = new StringWriter { NewLine = "\n" };
-        using var writer = new IndentedTextWriter(textWriter);
+            if (argument.IsDynamic)
+            {
+                hasDynamicArguments = true;
+                continue;
+            }
+
+            foreach (var completion in argument.GetCompletions(CompletionContext.Empty))
+            {
+                completionWords.Add(completion.InsertText ?? completion.Label);
+            }
+        }
 
         // write the overall completion function shell
         writer.WriteLine($"{functionName}() {{");
@@ -65,38 +88,28 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine();
 
         // fill in a set of completions for all of the subcommands and flag options for the top-level command
-        writer.WriteLine($"opts={GenerateStaticWordList(completionWords)}");
+        writer.Write("opts=");
+        WriteStaticWordList(writer, completionWords);
+        writer.WriteLine();
         writer.WriteLine();
 
         // emit a short-circuit for when the first argument index (COMP_CWORD) is 1 (the top-level command word)
         // in this short-circuit we'll just use the choices we set up above in $opts
         writer.WriteLine($"""if [[ $COMP_CWORD == "{dollarOne}" ]]; then""");
         writer.Indent++;
-        writer.WriteLine(GenerateChoicesPrompt("$opts"));
+        writer.WriteLine(OptsChoicesPrompt);
         if (hasDynamicArguments)
         {
-            writer.WriteLine(GenerateDynamicChoicesPrompt());
+            writer.WriteLine(DynamicChoicesPrompt);
         }
-        writer.WriteLine(GenerateDeduplicatePrompt());
+        writer.WriteLine(DeduplicatePrompt);
         writer.WriteLine("return");
         writer.Indent--;
         writer.WriteLine("fi");
         writer.WriteLine();
 
         // generate how to handle completions for options or flags
-        var optionHandlers = GenerateOptionHandlers(command);
-        if (optionHandlers is not null)
-        {
-            writer.WriteLine("case $prev in");
-            writer.Indent++;
-            foreach (var line in optionHandlers.Split('\n'))
-            {
-                writer.WriteLine(line);
-            }
-            writer.Indent--;
-            writer.WriteLine("esac");
-            writer.WriteLine();
-        }
+        WriteOptionHandlers(command, writer);
 
         // finally subcommand completions - these are going to emit calls to subcommand completion functions that we'll emit at the end of this method
         if (visibleSubcommands.Length > 0)
@@ -119,33 +132,34 @@ public class BashShellProvider : IShellProvider
         }
 
         // write the final trailer for the overall completion script
-        writer.WriteLine(GenerateChoicesPrompt("$opts"));
+        writer.WriteLine(OptsChoicesPrompt);
         if (hasDynamicArguments)
         {
-            writer.WriteLine(GenerateDynamicChoicesPrompt());
+            writer.WriteLine(DynamicChoicesPrompt);
         }
-        writer.WriteLine(GenerateDeduplicatePrompt());
+        writer.WriteLine(DeduplicatePrompt);
         writer.Indent--;
         writer.WriteLine("}");
         writer.WriteLine();
 
         // annnnd flush!
-        writer.Flush();
         string[] parentCommandNamesForSubcommands = [.. parentCommandNames, command.Name];
-        return textWriter.ToString() + string.Join('\n', visibleSubcommands.Select(c => GenerateCommandsCompletions(parentCommandNamesForSubcommands, c, isNestedCommand: true)));
+        foreach (var subcommand in visibleSubcommands)
+        {
+            GenerateCommandsCompletions(parentCommandNamesForSubcommands, subcommand, isNestedCommand: true, writer);
+        }
     }
 
     /// <summary>
-    /// Generates the bash expression that invokes the application's <c>[suggest]</c> directive
-    /// to resolve dynamic completions.
+    /// Reads candidates from the application's <c>[suggest]</c> directive to resolve dynamic completions.
     /// </summary>
-    internal static string GenerateDynamicCall() =>
-        """${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null""";
+    private const string DynamicChoicesPrompt =
+        """while IFS= read -r completion; do [[ $completion == "$cur"* ]] && COMPREPLY+=("$completion"); done < <(${COMP_WORDS[0]} "[suggest:${COMP_POINT}]" "${COMP_LINE}" 2>/dev/null)""";
 
-    private static string GenerateDynamicChoicesPrompt() =>
-        """while IFS= read -r completion; do [[ $completion == "$cur"* ]] && COMPREPLY+=("$completion"); done < <(""" + GenerateDynamicCall() + ")";
+    private const string OptsChoicesPrompt =
+        """while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W "$opts" -- "$cur")""";
 
-    private static string GenerateDeduplicatePrompt() =>
+    private const string DeduplicatePrompt =
         """
         local -a unique_completions=()
         for completion in "${COMPREPLY[@]}"; do
@@ -163,84 +177,103 @@ public class BashShellProvider : IShellProvider
         COMPREPLY=("${unique_completions[@]}")
         """;
 
-    internal static string? GenerateOptionHandlers(Command command)
-    {
-        var optionHandlers = command.Options.Where(o => !o.Hidden).Select(GenerateOptionHandler).Where(handler => handler is not null).ToArray();
-        if (optionHandlers.Length == 0)
-        {
-            return null;
-        }
-        return string.Join("\n", optionHandlers);
-    }
-
     /// <summary>
-    /// Emit a bash command that calls compgen with a set of choices given the current work/stem, and sets those choices to COMPREPLY.
-    /// Think of this like a 'return' from a function.
+    /// Writes a <c>case $prev in</c> block with completion handlers for the command's options.
+    /// Nothing is written when no option has completions.
     /// </summary>
-    /// <param name="choicesInvocation">The expression used to generate the set of choices - will be passed to compgen with the -W flag, so should be either
-    /// * a variable containing a shell-quoted word list ($opts), or
-    /// * a subprocess that will return such a word list. </param>
-    /// <returns></returns>
-    internal static string GenerateChoicesPrompt(string choicesInvocation) =>
-        GenerateChoicesPromptForArgument($"\"{choicesInvocation}\"");
-
-    private static string GenerateStaticChoicesPrompt(IEnumerable<string> choices) =>
-        GenerateChoicesPromptForArgument(GenerateStaticWordList(choices));
-
-    private static string GenerateChoicesPromptForArgument(string choicesArgument) =>
-        $$"""while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W {{choicesArgument}} -- "$cur")""";
-
-    private static string GenerateStaticWordList(IEnumerable<string> choices) =>
-        BashSingleQuote(string.Join(' ', choices.Select(BashSingleQuote)));
-
-    private static string BashSingleQuote(string value) =>
-        $"'{value.NormalizeCompletionText().Replace("'", "'\\''")}'";
-
-    /// <summary>
-    /// Generates a concrete set of bash completion selection for a given option.
-    /// If the option's completions are dynamic, this will emit a call to the application's configured
-    /// dynamic-completion invocation to get completions when the user requests completions for this option.
-    /// </summary>
-    /// <param name="option"></param>
-    /// <returns>a bash switch case expression for providing completions for this option</returns>
-    internal static string? GenerateOptionHandler(Option option)
+    private static void WriteOptionHandlers(Command command, IndentedTextWriter writer)
     {
-        // unlike the completion-options generation, for actually implementing suggestions we should be able to handle all of the options' aliases.
-        // this ensures if the user manually enters an alias we can support that usage.
-        var optionNames = string.Join('|', option.Names());
-        string completionCommand;
-        if (option.IsDynamic)
+        var wroteHeader = false;
+        List<string>? staticCompletions = null;
+
+        foreach (var option in command.Options)
         {
-            // dynamic options require a call into the app for completions
-            completionCommand = GenerateDynamicChoicesPrompt();
-        }
-        else if (option.Arity.MaximumNumberOfValues == 0)
-        {
-            // do not generate completions for flags-style options - the only completion is the option's _name_
-            return null;
-        }
-        else
-        {
-            var completions = option.GetCompletions(CompletionContext.Empty)
-                .Select(c => c.InsertText ?? c.Label)
-                .ToArray();
-            if (completions.Length == 0)
+            if (option.Hidden)
             {
+                continue;
+            }
+
+            var isDynamic = option.IsDynamic;
+            if (!isDynamic)
+            {
+                // do not generate completions for flags-style options - the only completion is the option's _name_
+                if (option.Arity.MaximumNumberOfValues == 0)
+                {
+                    continue;
+                }
+
+                (staticCompletions ??= new()).Clear();
+                foreach (var completion in option.GetCompletions(CompletionContext.Empty))
+                {
+                    staticCompletions.Add(completion.InsertText ?? completion.Label);
+                }
+
                 // if no static completions are available, then don't emit anything
-                return null;
+                if (staticCompletions.Count == 0)
+                {
+                    continue;
+                }
+            }
+
+            if (!wroteHeader)
+            {
+                writer.WriteLine("case $prev in");
+                writer.Indent++;
+                wroteHeader = true;
+            }
+
+            // unlike the completion-options generation, for actually implementing suggestions we should be able to handle all of the options' aliases.
+            // this ensures if the user manually enters an alias we can support that usage.
+            writer.Write(option.Name);
+            if (option.Aliases.Count > 0)
+            {
+                foreach (var alias in option.Names().AsSpan(1))
+                {
+                    writer.Write('|');
+                    writer.Write(alias);
+                }
+            }
+            writer.WriteLine(')');
+            writer.Indent++;
+            if (isDynamic)
+            {
+                // dynamic options require a call into the app for completions
+                writer.WriteLine(DynamicChoicesPrompt);
             }
             else
             {
-                // otherwise emit a direct list of choices
-                completionCommand = GenerateStaticChoicesPrompt(completions);
+                writer.Write("""while IFS= read -r completion; do COMPREPLY+=("$completion"); done < <(compgen -W """);
+                WriteStaticWordList(writer, staticCompletions!);
+                writer.WriteLine(""" -- "$cur")""");
             }
+            writer.WriteLine("return");
+            writer.Indent--;
+            writer.WriteLine(";;");
         }
 
-        return $"""
-                {optionNames})
-                    {completionCommand}
-                    return
-                ;;
-                """;
+        if (wroteHeader)
+        {
+            writer.Indent--;
+            writer.WriteLine("esac");
+            writer.WriteLine();
+        }
+    }
+
+    /// <summary>
+    /// Writes a single-quoted bash word containing a space-separated list of individually single-quoted words.
+    /// The result is suitable for <c>compgen -W</c>, which performs another round of shell word parsing.
+    /// </summary>
+    private static void WriteStaticWordList(IndentedTextWriter writer, List<string> words)
+    {
+        writer.Write('\'');
+        for (var index = 0; index < words.Count; index++)
+        {
+            if (index > 0)
+            {
+                writer.Write(' ');
+            }
+            writer.WriteDoublySingleQuoted(words[index]);
+        }
+        writer.Write('\'');
     }
 }

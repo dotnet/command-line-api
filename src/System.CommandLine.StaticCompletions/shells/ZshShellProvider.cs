@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.CodeDom.Compiler;
+using System.CommandLine.Completions;
+using System.Text;
 using System.CommandLine.StaticCompletions.Resources;
 
 namespace System.CommandLine.StaticCompletions.Shells;
@@ -82,8 +85,8 @@ fi
         var shouldWriteDynamicCompleter = false;
         foreach (var option in command.HierarchicalOptions())
         {
-            var optionNames = option.Names().Where(IsZshOptionName).ToArray();
-            if (optionNames.Length == 0)
+            var optionNames = option.Names();
+            if (!optionNames.Any(IsZshOptionName))
             {
                 continue;
             }
@@ -94,7 +97,17 @@ fi
             {
                 foreach (var name in optionNames)
                 {
-                    writer.WriteLine($"'{multiplicity}{name}[{helpText}]' \\");
+                    if (!IsZshOptionName(name))
+                    {
+                        continue;
+                    }
+
+                    writer.Write('\'');
+                    writer.Write(multiplicity);
+                    writer.Write(name);
+                    writer.Write('[');
+                    writer.Write(helpText);
+                    writer.WriteLine("]' \\");
                 }
             }
             else
@@ -104,18 +117,34 @@ fi
                     shouldWriteDynamicCompleter = true;
                 }
                 var argumentName = option.HelpName ?? " ";
-                var argumentValues = ZshValueExpression(option);
+                var staticCompletions = option.IsDynamic ? null : option.GetCompletions(Completions.CompletionContext.Empty).ToArray();
                 foreach (var name in optionNames)
                 {
-                    writer.Write($"'{multiplicity}{name}=[{helpText}]:{argumentName}");
-                    WriteValueExpression(writer, argumentValues);
+                    if (!IsZshOptionName(name))
+                    {
+                        continue;
+                    }
+
+                    writer.Write('\'');
+                    writer.Write(multiplicity);
+                    writer.Write(name);
+                    writer.Write("=[");
+                    writer.Write(helpText);
+                    writer.Write("]:");
+                    writer.Write(argumentName);
+                    WriteValueExpression(writer, option, option.IsDynamic, staticCompletions);
                 }
             }
         }
 
         var catch_all_emitted = false;
-        foreach (var arg in command.Arguments.Where(c => !c.Hidden))
+        foreach (var arg in command.Arguments)
         {
+            if (arg.Hidden)
+            {
+                continue;
+            }
+
             var isMultiValued = arg.Arity.MaximumNumberOfValues > 1;
             if (catch_all_emitted && isMultiValued)
             {
@@ -137,17 +166,27 @@ fi
             {
                 shouldWriteDynamicCompleter = true;
             }
-            var helpText = SanitizeHelp(arg.Description is string d ? " -- " + d : "");
-            var completions = ZshValueExpression(arg);
-            writer.Write($"'{cardinality}:{arg.Name}{helpText}");
-            WriteValueExpression(writer, completions);
+            writer.Write('\'');
+            writer.Write(cardinality);
+            writer.Write(':');
+            writer.Write(arg.Name);
+            if (arg.Description is string description)
+            {
+                writer.Write(" -- ");
+                writer.Write(SanitizeHelp(description));
+            }
+            var staticCompletions = arg.IsDynamic ? null : arg.GetCompletions(Completions.CompletionContext.Empty).ToArray();
+            WriteValueExpression(writer, arg, arg.IsDynamic, staticCompletions);
         }
 
         if (command.Subcommands.Any(c => !c.Hidden))
         {
-            var parentSubcommandHandlerName = string.Join("__", commandPathForThisCommand);
-            writer.WriteLine($"\":: :_{parentSubcommandHandlerName}_commands\" \\");
-            writer.WriteLine($"\"*::: :->{command.Name}\" \\");
+            writer.Write("\":: :_");
+            WriteJoined(writer, commandPathForThisCommand, "__");
+            writer.WriteLine("_commands\" \\");
+            writer.Write("\"*::: :->");
+            writer.Write(command.Name);
+            writer.WriteLine("\" \\");
         }
 
         writer.WriteLine("&& ret=0");
@@ -160,32 +199,79 @@ fi
             writer.Indent--;
             writer.WriteLine("esac");
         }
+    }
 
-        static void WriteValueExpression(IndentedTextWriter writer, string[]? argumentValues)
+    /// <summary>
+    /// Writes the value action of an <c>_arguments</c> spec, followed by the spec's closing quote and line continuation.
+    /// </summary>
+    private static void WriteValueExpression(IndentedTextWriter writer, Symbol symbol, bool isDynamic, CompletionItem[]? staticCompletions)
+    {
+        if (isDynamic)
         {
-            if (argumentValues is null || argumentValues.Length == 0)
+            writer.Write(":->");
+            writer.Write(StateName);
+        }
+        else if (staticCompletions is null || staticCompletions.Length == 0)
+        {
+            //TODO: attempt to do zsh helpers here
+            if (symbol is Option<FileInfo> || symbol is Argument<FileInfo>)
             {
-                writer.Write($": ");
+                writer.Write(":_files");
             }
-            else if (argumentValues.Length == 1)
+            else if (symbol is Option<Uri> || symbol is Argument<Uri>)
             {
-                writer.Write($":{argumentValues[0]}");
+                writer.Write(":_urls");
             }
             else
             {
-                writer.Write(':');
-                writer.Write(argumentValues[0]);
-                foreach (var line in argumentValues[1..^1])
-                {
-                    writer.Write(line);
-                    writer.Write(" ");
-                }
-                writer.Write(argumentValues[^1]);
+                writer.Write(": ");
             }
-            writer.WriteLine("' \\");
         }
+        else if (staticCompletions.Any(c => c.InsertText is not null || c.Detail is not null || c.Documentation is not null))
+        {
+            // since any item had 'help', we use the help form of value completions.
+            // note the double parens - this ensures that the descriptions are parsed and not treated as part of the value
+            // syntax here is value\:"helptext"
+            writer.Write(":((");
+            for (var index = 0; index < staticCompletions.Length; index++)
+            {
+                var completion = staticCompletions[index];
+                WriteValue(writer, completion.InsertText ?? completion.Label);
+                writer.Write("\\:\"");
+                writer.Write(SanitizeHelp(completion.Documentation ?? completion.Detail ?? completion.Label));
+                writer.Write('"');
+                writer.Write(' ');
+            }
+            writer.Write("))");
+        }
+        else
+        {
+            // since none have help, we use the raw form
+            writer.Write(":(");
+            for (var index = 0; index < staticCompletions.Length; index++)
+            {
+                if (index > 0)
+                {
+                    writer.Write(' ');
+                }
+                WriteValue(writer, staticCompletions[index].InsertText ?? staticCompletions[index].Label);
+            }
+            writer.Write(')');
+        }
+        writer.WriteLine("' \\");
     }
 
+    private static void WriteJoined(IndentedTextWriter writer, string[] values, string separator)
+    {
+        for (var index = 0; index < values.Length; index++)
+        {
+            if (index > 0)
+            {
+                writer.Write(separator);
+            }
+            writer.Write(values[index]);
+        }
+    }
     private static void GenerateSubcommandList(string binaryName, string[] pathToCurrentCommand, Command command, IndentedTextWriter writer)
     {
         if (command.Subcommands.Count == 0)
@@ -261,7 +347,11 @@ fi
             writer.Indent++;
             foreach (var subcommand in command.Subcommands.Where(s => !s.Hidden))
             {
-                writer.WriteLine($"'{subcommand.Name}:{SanitizeHelp(subcommand.Description)}' \\");
+                writer.Write('\'');
+                writer.Write(subcommand.Name);
+                writer.Write(':');
+                writer.Write(SanitizeHelp(subcommand.Description));
+                writer.WriteLine("' \\");
             }
             writer.Indent--;
             writer.WriteLine(")");
@@ -285,101 +375,63 @@ fi
 
     private static bool IsZshOptionName(string name) => name.StartsWith("-", StringComparison.Ordinal);
 
-    private static string SanitizeHelp(string? s) =>
-        s?
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"")
-            .Replace("\'", "'\\''")
-            .Replace("[", "\\[")
-            .Replace("]", "\\]")
-            .Replace(":", "\\:")
-            .Replace("$", "\\$")
-            .Replace("`", "\\`")
-            .Replace("\r\n", " ")
-            .Replace('\n', ' ')
-            .Replace('\r', ' ')
-            .Replace('\t', ' ')
-            ?? "";
+    private static readonly SearchValues<char> s_helpSpecialCharacters = SearchValues.Create("\\\"'[]:$`\r\n\t");
 
-    private static string SanitizeValue(string? s)
+    private static string SanitizeHelp(string? value)
     {
-        if (s is null)
+        if (string.IsNullOrEmpty(value))
         {
-            return "";
+            return value ?? "";
         }
 
-        // _arguments evaluates value expressions a second time. Quote the value for that
-        // evaluation, then escape those quotes for the outer single-quoted argument.
-        var quotedValue = $"'{s.NormalizeCompletionText().Replace("'", "'\\''")}'";
-        return quotedValue.Replace("'", "'\\''");
-    }
+        var firstSpecial = value.AsSpan().IndexOfAny(s_helpSpecialCharacters);
+        if (firstSpecial < 0)
+        {
+            return value;
+        }
 
-    private static string[]? ZshValueExpression(Option option)
-    {
-        if (option.IsDynamic)
-        {
-            return [$"->{StateName}"];
-        }
-        else
-        {
-            return ZshValueExpression(option as Symbol);
-        }
-    }
+        var sanitized = new StringBuilder(value.Length + 8).Append(value.AsSpan(0, firstSpecial));
 
-    private static string[]? ZshValueExpression(Argument arg)
-    {
-        if (arg.IsDynamic)
+        for (var index = firstSpecial; index < value.Length; index++)
         {
-            return [$"->{StateName}"];
-        }
-        else
-        {
-            return ZshValueExpression(arg as Symbol);
-        }
-    }
-
-    private static string[]? ZshValueExpression(Symbol sym)
-    {
-        var staticCompletions = sym.GetCompletions(Completions.CompletionContext.Empty).ToArray();
-        if (staticCompletions.Length == 0)
-        {
-            //TODO: attempt to do zsh helpers here
-            if (sym is Option<FileInfo> || sym is Argument<FileInfo>)
+            var character = value[index];
+            var replacement = character switch
             {
-                return ["_files"];
-            }
-            else if (sym is Option<Uri> || sym is Argument<Uri>)
+                '\\' => "\\\\",
+                '"' => "\\\"",
+                '\'' => "'\\''",
+                '[' => "\\[",
+                ']' => "\\]",
+                ':' => "\\:",
+                '$' => "\\$",
+                '`' => "\\`",
+                '\r' or '\n' or '\t' => " ",
+                _ => null
+            };
+
+            if (replacement is null)
             {
-                return ["_urls"];
+                sanitized.Append(character);
+                continue;
             }
 
-            return null;
-        }
-        else
-        {
-            if (staticCompletions.Any(c => c.InsertText is not null || c.Detail is not null || c.Documentation is not null))
+            sanitized.Append(replacement);
+
+            if (character == '\r' && index + 1 < value.Length && value[index + 1] == '\n')
             {
-                // since any item had 'help', we use the help form of value completions.
-                // note the double parens - this ensures that the descriptions are parsed and not treated as part of the value
-                var lines = new List<string>(staticCompletions.Length + 2) { "((" };
-                foreach (var completion in staticCompletions)
-                {
-                    var insertText = completion.InsertText ?? completion.Label;
-                    var documentation = completion.Documentation ?? completion.Detail ?? completion.Label;
-                    // syntax here is value\:"helptext"
-                    lines.Add($"{SanitizeValue(insertText)}\\:\"{SanitizeHelp(documentation)}\"");
-                }
-                lines.Add("))");
-                return lines.ToArray();
-            }
-            else
-            {
-                // since none have help, we use the raw form
-                return [$"({string.Join(" ", staticCompletions.Select(c => SanitizeValue(c.InsertText ?? c.Label)))})"];
+                index++;
             }
         }
+
+        return sanitized.ToString();
     }
 
+    /// <summary>
+    /// Writes a value for an <c>_arguments</c> action. <c>_arguments</c> evaluates value expressions a second time,
+    /// so the value is single-quoted for that evaluation, and those quotes are escaped for the outer single-quoted spec.
+    /// </summary>
+    private static void WriteValue(IndentedTextWriter writer, string value) =>
+        writer.WriteDoublySingleQuoted(value);
     private static string ArgumentsHandler() => "_arguments \"${_arguments_options[@]}\" : \\";
 
     private static string[] AppendCommandToPath(string[] path, Command command) =>

@@ -8,7 +8,6 @@ using System.CodeDom.Compiler;
 using System.CommandLine;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
-using System.Text;
 
 public class PowerShellShellProvider : IShellProvider
 {
@@ -68,15 +67,19 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         return textWriter.ToString();
     }
 
-    private static string CompletionResult(string name, string value, string type, string? helpText)
+    private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText)
     {
         var tooltip = SanitizeHelpText(helpText ?? value);
-        return $"[CompletionResult]::new({PowerShellSingleQuote(value)}, {PowerShellSingleQuote(name)}, [CompletionResultType]::{type}, {PowerShellSingleQuote(tooltip)})";
+        writer.Write("[CompletionResult]::new(");
+        WritePowerShellQuoted(writer, value);
+        writer.Write(", ");
+        WritePowerShellQuoted(writer, name);
+        writer.Write(", [CompletionResultType]::");
+        writer.Write(type);
+        writer.Write(", ");
+        WritePowerShellQuoted(writer, tooltip);
+        writer.WriteLine(')');
     }
-
-    private static string ParameterNameResult(string name, string value, string? helpText) => CompletionResult(name, value, "ParameterName", helpText);
-
-    private static string ParameterValueResult(string name, string value, string? helpText) => CompletionResult(name, value, "ParameterValue", helpText);
 
     private static string? SanitizeHelpDescription(Symbol s) =>
         s.Description is null ? null : SanitizeHelpText(s.Description);
@@ -84,92 +87,102 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     private static string SanitizeHelpText(string value) =>
         value.ReplaceLineEndings(" ");
 
-    private static string PowerShellSingleQuote(string value)
+    private static void WritePowerShellQuoted(IndentedTextWriter writer, string value)
     {
-        var normalized = value.NormalizeCompletionText();
-        if (!normalized.AsSpan().ContainsAny(s_singleQuoteCharacters))
+        writer.Write('\'');
+        if (!value.AsSpan().ContainsAny(s_specialCharacters))
         {
-            return $"'{normalized}'";
+            writer.Write(value);
         }
-
-        var quoted = new StringBuilder(normalized.Length + 8).Append('\'');
-        foreach (var character in normalized)
+        else
         {
-            // PowerShell treats the typographic single quotes as quote delimiters too, so every
-            // quote-like character is escaped by doubling it.
-            if (s_singleQuoteCharacters.Contains(character))
+            for (var index = 0; index < value.Length; index++)
             {
-                quoted.Append(character);
+                var character = value[index];
+                switch (character)
+                {
+                    case '\r':
+                        writer.Write(' ');
+                        if (index + 1 < value.Length && value[index + 1] == '\n')
+                        {
+                            index++;
+                        }
+                        break;
+                    case '\n':
+                    case '\t':
+                        writer.Write(' ');
+                        break;
+                    // PowerShell treats the typographic single quotes as quote delimiters too, so every
+                    // quote-like character is escaped by doubling it.
+                    case '\'':
+                    case '\u2018':
+                    case '\u2019':
+                    case '\u201A':
+                    case '\u201B':
+                        writer.Write(character);
+                        writer.Write(character);
+                        break;
+                    default:
+                        writer.Write(character);
+                        break;
+                }
             }
-            quoted.Append(character);
         }
-        return quoted.Append('\'').ToString();
+        writer.Write('\'');
     }
 
-    // U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9, and U+201B high-reversed-9 single quotation marks
-    private static readonly SearchValues<char> s_singleQuoteCharacters = SearchValues.Create("'\u2018\u2019\u201A\u201B");
+    // line breaks and tabs are normalized; U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9,
+    // and U+201B high-reversed-9 single quotation marks are doubled
+    private static readonly SearchValues<char> s_specialCharacters = SearchValues.Create("\r\n\t'\u2018\u2019\u201A\u201B");
 
     /// <summary>
-    /// Generations completion-list items for the names of the given option. Typically used by commands/subcommands for static lookup lists.
+    /// Generates completion-list items for the names of the given option. Typically used by commands/subcommands for static lookup lists.
     /// </summary>
-    /// <param name="o"></param>
-    /// <returns></returns>
-    private static IEnumerable<string> GenerateOptionNameCompletions(Option o)
+    private static void WriteOptionNameCompletions(IndentedTextWriter writer, Option o)
     {
         if (o.Hidden)
         {
-            yield break;
+            return;
         }
 
         var verboseName = o.Name;
-        var names = o.Names();
         var helpText = SanitizeHelpDescription(o);
 
         // generate a completion recognizer for each alias, but have it's 'commit' value
         // be the longest/most verbose for clarity
-        foreach (var name in names)
+        foreach (var name in o.Names())
         {
             // differentiate casing for single character flags because powershell doesn't do case-sensitivity
             var completionValue = name.IsUpperCaseSingleCharacterFlag() ? $"{verboseName} " : verboseName;
-            yield return ParameterNameResult(name, completionValue, helpText);
+            WriteCompletionResult(writer, name, completionValue, "ParameterName", helpText);
         }
     }
 
     /// <summary>
     /// Generate completions for the statically-known arguments
     /// </summary>
-    /// <param name="argument"></param>
-    /// <returns></returns>
-    private static IEnumerable<string> GenerateArgumentCompletions(Argument argument)
+    private static void WriteArgumentCompletions(IndentedTextWriter writer, Argument argument)
     {
         if (argument.Hidden)
         {
-            yield break;
+            return;
         }
 
         if (argument.IsDynamic)
         {
-            // if the argument is a not-static-friendly argument, we need to call into the app for completions
-            // TODO: not yet supported for powershell
-            yield break;
+            // if the argument is a not-static-friendly argument, the generated script calls into the app for completions
+            return;
         }
-        var argCompletions = argument.GetCompletions(CompletionContext.Empty).ToArray();
-        if (argCompletions is not null && argCompletions.Length > 0)
+
+        foreach (var completion in argument.GetCompletions(CompletionContext.Empty))
         {
-            foreach (var completion in argCompletions)
-            {
-                yield return ParameterValueResult(completion.Label, completion.InsertText ?? completion.Label, completion.Documentation ?? completion.Detail ?? completion.Label);
-            }
+            WriteCompletionResult(writer, completion.Label, completion.InsertText ?? completion.Label, "ParameterValue", completion.Documentation ?? completion.Detail ?? completion.Label);
         }
     }
 
     /// <summary>
     /// Generate completions for the subcommands of a given command. Each subcommand generates a list of switches for the staticly-known flags and arguments.
     /// </summary>
-    /// <param name="parentCommandNames"></param>
-    /// <param name="writer"></param>
-    /// <param name="command"></param>
-    /// <remarks>Dynamically-generated completions are not yet supported</remarks>
     internal static void GenerateSubcommandCompletions(string[] parentCommandNames, IndentedTextWriter writer, Command command)
     {
         string[] commandNameList = parentCommandNames switch
@@ -180,8 +193,6 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         };
 
         GenerateStaticCompletionsForCommand(commandNameList, command, writer);
-        GenerateDynamicCompletionsForOptions(commandNameList, command.Options, writer);
-        GenerateDynamicCompletionsForArguments(commandNameList, command.Arguments, writer);
 
         foreach (var subcommand in command.Subcommands)
         {
@@ -191,7 +202,6 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             }
             GenerateSubcommandCompletions(commandNameList, writer, subcommand);
         }
-
     }
 
     /// <summary>
@@ -199,16 +209,30 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// </summary>
     private static void GenerateStaticCompletionsForCommand(string[] commandPath, Command command, IndentedTextWriter writer)
     {
-        List<string> completions = new();
+        writer.Write('\'');
+        for (var index = 0; index < commandPath.Length; index++)
+        {
+            if (index > 0)
+            {
+                writer.Write(';');
+            }
+            writer.Write(commandPath[index]);
+        }
+        writer.WriteLine("' {");
+        writer.Indent++;
+        writer.WriteLine("$staticCompletions = @(");
+        writer.Indent++;
 
         foreach (var option in command.HierarchicalOptions())
         {
-            completions.AddRange(GenerateOptionNameCompletions(option));
+            WriteOptionNameCompletions(writer, option);
         }
 
+        var hasDynamicArguments = false;
         foreach (var argument in command.Arguments)
         {
-            completions.AddRange(GenerateArgumentCompletions(argument));
+            hasDynamicArguments |= argument.IsDynamic;
+            WriteArgumentCompletions(writer, argument);
         }
 
         foreach (var subcommand in command.Subcommands)
@@ -221,24 +245,16 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             var description = SanitizeHelpDescription(subcommand);
             foreach (var subcommandName in subcommand.Names())
             {
-                completions.Add(ParameterValueResult(subcommandName, longName, description));
+                WriteCompletionResult(writer, subcommandName, longName, "ParameterValue", description);
             }
         }
 
-        writer.WriteLine($"'{string.Join(";", commandPath)}' {{");
-        writer.Indent++;
-        writer.WriteLine("$staticCompletions = @(");
-        writer.Indent++;
-        foreach (var completion in completions)
-        {
-            writer.WriteLine(completion);
-        }
         writer.Indent--;
         writer.WriteLine(")");
 
         writer.WriteLine("$completions += $staticCompletions");
 
-        if (command.Arguments.Any(argument => argument.IsDynamic))
+        if (hasDynamicArguments)
         {
             GenerateDynamicCompletionsCall(commandPath[0], writer);
         }
@@ -258,15 +274,5 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         writer.WriteLine($"$suggestResults = @(& '{binaryName}' \"[suggest:$cursorPosition]\" $text) | Where-Object {{ $_ -NotMatch \"^-|^/\" }}");
         writer.WriteLine("$dynamicCompletions = $suggestResults | Foreach-Object { [CompletionResult]::new($_, $_, [CompletionResultType]::ParameterValue, $_) }");
         writer.WriteLine("$completions += $dynamicCompletions");
-    }
-
-
-    private static void GenerateDynamicCompletionsForArguments(string[] commandNameList, IList<Argument> arguments, IndentedTextWriter writer)
-    {
-
-    }
-    private static void GenerateDynamicCompletionsForOptions(string[] commandNameList, IList<Option> options, IndentedTextWriter writer)
-    {
-
     }
 }

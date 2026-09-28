@@ -4,6 +4,7 @@
 namespace System.CommandLine.StaticCompletions;
 
 using System.CommandLine;
+using System.Buffers;
 
 public static class HelpExtensions
 {
@@ -113,6 +114,112 @@ public static class HelpExtensions
 
     public static bool IsFlag(this Option option) => option.Arity.Equals(ArgumentArity.Zero);
 
-    internal static string NormalizeCompletionText(this string value) =>
-        value.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
+    private static readonly SearchValues<char> s_controlCharacters = SearchValues.Create("\r\n\t");
+
+    private static readonly SearchValues<char> SingleQuoteOrControlCharacters = SearchValues.Create("'\r\n\t");
+
+    /// <summary>
+    /// Writes <paramref name="value"/> as a single-quoted shell word that is itself embedded in an outer
+    /// single-quoted word, so the text survives two rounds of shell word parsing (for example <c>compgen -W</c>
+    /// in bash or <c>_arguments</c> actions in zsh). Line breaks and tabs are normalized to spaces.
+    /// The caller writes the outer quotes.
+    /// </summary>
+    internal static void WriteDoublySingleQuoted(this TextWriter writer, string value)
+    {
+        // a single quote inside the outer single-quoted word
+        const string OuterQuote = """'\''""";
+
+        writer.Write(OuterQuote);
+        if (!value.AsSpan().ContainsAny(SingleQuoteOrControlCharacters))
+        {
+            writer.Write(value);
+        }
+        else
+        {
+            for (var index = 0; index < value.Length; index++)
+            {
+                var character = value[index];
+                switch (character)
+                {
+                    case '\'':
+                        // the inner word's '\'' escape, itself escaped for the outer quotes
+                        writer.Write(OuterQuote);
+                        writer.Write('\\');
+                        writer.Write(OuterQuote);
+                        writer.Write(OuterQuote);
+                        break;
+                    case '\r':
+                        writer.Write(' ');
+                        if (index + 1 < value.Length && value[index + 1] == '\n')
+                        {
+                            index++;
+                        }
+                        break;
+                    case '\n':
+                    case '\t':
+                        writer.Write(' ');
+                        break;
+                    default:
+                        writer.Write(character);
+                        break;
+                }
+            }
+        }
+        writer.Write(OuterQuote);
+    }
+
+    internal static string NormalizeCompletionText(this string value)
+    {
+        // most completion text needs no normalization; a vectorized search avoids touching a buffer at all
+        var firstChange = value.AsSpan().IndexOfAny(s_controlCharacters);
+        if (firstChange < 0)
+        {
+            return value;
+        }
+
+        const int MaxStackBufferLength = 256;
+        char[]? rentedBuffer = null;
+        Span<char> destination = value.Length <= MaxStackBufferLength
+            ? stackalloc char[value.Length]
+            : rentedBuffer = ArrayPool<char>.Shared.Rent(value.Length);
+
+        try
+        {
+            var source = value.AsSpan();
+            source[..firstChange].CopyTo(destination);
+            var destinationLength = firstChange;
+
+            for (var sourceIndex = firstChange; sourceIndex < source.Length; sourceIndex++)
+            {
+                var character = source[sourceIndex];
+
+                if (character == '\r')
+                {
+                    destination[destinationLength++] = ' ';
+
+                    if (sourceIndex + 1 < source.Length && source[sourceIndex + 1] == '\n')
+                    {
+                        sourceIndex++;
+                    }
+                }
+                else if (character is '\n' or '\t')
+                {
+                    destination[destinationLength++] = ' ';
+                }
+                else
+                {
+                    destination[destinationLength++] = character;
+                }
+            }
+
+            return new string(destination[..destinationLength]);
+        }
+        finally
+        {
+            if (rentedBuffer is not null)
+            {
+                ArrayPool<char>.Shared.Return(rentedBuffer);
+            }
+        }
+    }
 }
