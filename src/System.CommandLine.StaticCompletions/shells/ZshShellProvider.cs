@@ -1,10 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.CodeDom.Compiler;
 using System.CommandLine.Completions;
-using System.Text;
 using System.CommandLine.StaticCompletions.Resources;
 
 namespace System.CommandLine.StaticCompletions.Shells;
@@ -92,7 +90,6 @@ fi
             }
 
             var multiplicity = option.Arity.MaximumNumberOfValues > 1 ? "*" : "";
-            var helpText = SanitizeHelp(option.Description);
             if (option.IsFlag())
             {
                 foreach (var name in optionNames)
@@ -106,7 +103,7 @@ fi
                     writer.Write(multiplicity);
                     writer.Write(name);
                     writer.Write('[');
-                    writer.Write(helpText);
+                    WriteHelp(writer, option.Description);
                     writer.WriteLine("]' \\");
                 }
             }
@@ -129,7 +126,7 @@ fi
                     writer.Write(multiplicity);
                     writer.Write(name);
                     writer.Write("=[");
-                    writer.Write(helpText);
+                    WriteHelp(writer, option.Description);
                     writer.Write("]:");
                     writer.Write(argumentName);
                     WriteValueExpression(writer, option, option.IsDynamic, staticCompletions);
@@ -173,7 +170,7 @@ fi
             if (arg.Description is string description)
             {
                 writer.Write(" -- ");
-                writer.Write(SanitizeHelp(description));
+                WriteHelp(writer, description);
             }
             var staticCompletions = arg.IsDynamic ? null : arg.GetCompletions(Completions.CompletionContext.Empty).ToArray();
             WriteValueExpression(writer, arg, arg.IsDynamic, staticCompletions);
@@ -182,7 +179,7 @@ fi
         if (command.Subcommands.Any(c => !c.Hidden))
         {
             writer.Write("\":: :_");
-            WriteJoined(writer, commandPathForThisCommand, "__");
+            writer.WriteJoined(commandPathForThisCommand, "__");
             writer.WriteLine("_commands\" \\");
             writer.Write("\"*::: :->");
             writer.Write(command.Name);
@@ -238,7 +235,7 @@ fi
                 var completion = staticCompletions[index];
                 WriteValue(writer, completion.InsertText ?? completion.Label);
                 writer.Write("\\:\"");
-                writer.Write(SanitizeHelp(completion.Documentation ?? completion.Detail ?? completion.Label));
+                WriteHelp(writer, completion.Documentation ?? completion.Detail ?? completion.Label);
                 writer.Write('"');
                 writer.Write(' ');
             }
@@ -261,17 +258,7 @@ fi
         writer.WriteLine("' \\");
     }
 
-    private static void WriteJoined(IndentedTextWriter writer, string[] values, string separator)
-    {
-        for (var index = 0; index < values.Length; index++)
-        {
-            if (index > 0)
-            {
-                writer.Write(separator);
-            }
-            writer.Write(values[index]);
-        }
-    }
+
     private static void GenerateSubcommandList(string binaryName, string[] pathToCurrentCommand, Command command, IndentedTextWriter writer)
     {
         if (command.Subcommands.Count == 0)
@@ -350,7 +337,7 @@ fi
                 writer.Write('\'');
                 writer.Write(subcommand.Name);
                 writer.Write(':');
-                writer.Write(SanitizeHelp(subcommand.Description));
+                WriteHelp(writer, subcommand.Description);
                 writer.WriteLine("' \\");
             }
             writer.Indent--;
@@ -375,57 +362,30 @@ fi
 
     private static bool IsZshOptionName(string name) => name.StartsWith("-", StringComparison.Ordinal);
 
-    private static readonly SearchValues<char> s_helpSpecialCharacters = SearchValues.Create("\\\"'[]:$`\r\n\t");
+    /// <summary>
+    /// Writes help text for an option, argument, or subcommand description. The text sits inside square brackets or
+    /// after a colon in a single-quoted spec that <c>_arguments</c> and <c>_describe</c> parse again, so the characters
+    /// that are special to those parsers are escaped with a backslash, and single quotes close and reopen the spec.
+    /// </summary>
+    private static void WriteHelp(IndentedTextWriter writer, string? value) =>
+        writer.WriteEscaped<ZshHelpEscaper>(value);
 
-    private static string SanitizeHelp(string? value)
+    private readonly struct ZshHelpEscaper : IShellEscaper
     {
-        if (string.IsNullOrEmpty(value))
-        {
-            return value ?? "";
-        }
+        public static string SpecialCharacters => "\\\"'[]:$`";
 
-        var firstSpecial = value.AsSpan().IndexOfAny(s_helpSpecialCharacters);
-        if (firstSpecial < 0)
+        public static void WriteEscaped(TextWriter writer, char character)
         {
-            return value;
-        }
-
-        var sanitized = new StringBuilder(value.Length + 8).Append(value.AsSpan(0, firstSpecial));
-
-        for (var index = firstSpecial; index < value.Length; index++)
-        {
-            var character = value[index];
-            var replacement = character switch
+            if (character == '\'')
             {
-                '\\' => "\\\\",
-                '"' => "\\\"",
-                '\'' => "'\\''",
-                '[' => "\\[",
-                ']' => "\\]",
-                ':' => "\\:",
-                '$' => "\\$",
-                '`' => "\\`",
-                '\r' or '\n' or '\t' => " ",
-                _ => null
-            };
-
-            if (replacement is null)
-            {
-                sanitized.Append(character);
-                continue;
+                writer.Write("'\\''");
+                return;
             }
 
-            sanitized.Append(replacement);
-
-            if (character == '\r' && index + 1 < value.Length && value[index + 1] == '\n')
-            {
-                index++;
-            }
+            writer.Write('\\');
+            writer.Write(character);
         }
-
-        return sanitized.ToString();
     }
-
     /// <summary>
     /// Writes a value for an <c>_arguments</c> action. <c>_arguments</c> evaluates value expressions a second time,
     /// so the value is single-quoted for that evaluation, and those quotes are escaped for the outer single-quoted spec.

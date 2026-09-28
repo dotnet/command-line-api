@@ -3,7 +3,6 @@
 
 namespace System.CommandLine.StaticCompletions.Shells;
 
-using System.Buffers;
 using System.CodeDom.Compiler;
 using System.CommandLine;
 using System.CommandLine.Completions;
@@ -69,7 +68,6 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
 
     private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText)
     {
-        var tooltip = SanitizeHelpText(helpText ?? value);
         writer.Write("[CompletionResult]::new(");
         WritePowerShellQuoted(writer, value);
         writer.Write(", ");
@@ -77,64 +75,32 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         writer.Write(", [CompletionResultType]::");
         writer.Write(type);
         writer.Write(", ");
-        WritePowerShellQuoted(writer, tooltip);
+        WritePowerShellQuoted(writer, helpText ?? value);
         writer.WriteLine(')');
     }
-
-    private static string? SanitizeHelpDescription(Symbol s) =>
-        s.Description is null ? null : SanitizeHelpText(s.Description);
-
-    private static string SanitizeHelpText(string value) =>
-        value.ReplaceLineEndings(" ");
 
     private static void WritePowerShellQuoted(IndentedTextWriter writer, string value)
     {
         writer.Write('\'');
-        if (!value.AsSpan().ContainsAny(s_specialCharacters))
-        {
-            writer.Write(value);
-        }
-        else
-        {
-            for (var index = 0; index < value.Length; index++)
-            {
-                var character = value[index];
-                switch (character)
-                {
-                    case '\r':
-                        writer.Write(' ');
-                        if (index + 1 < value.Length && value[index + 1] == '\n')
-                        {
-                            index++;
-                        }
-                        break;
-                    case '\n':
-                    case '\t':
-                        writer.Write(' ');
-                        break;
-                    // PowerShell treats the typographic single quotes as quote delimiters too, so every
-                    // quote-like character is escaped by doubling it.
-                    case '\'':
-                    case '\u2018':
-                    case '\u2019':
-                    case '\u201A':
-                    case '\u201B':
-                        writer.Write(character);
-                        writer.Write(character);
-                        break;
-                    default:
-                        writer.Write(character);
-                        break;
-                }
-            }
-        }
+        writer.WriteEscaped<PowerShellSingleQuotedEscaper>(value);
         writer.Write('\'');
     }
 
-    // line breaks and tabs are normalized; U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9,
-    // and U+201B high-reversed-9 single quotation marks are doubled
-    private static readonly SearchValues<char> s_specialCharacters = SearchValues.Create("\r\n\t'\u2018\u2019\u201A\u201B");
+    /// <summary>
+    /// PowerShell treats the typographic single quotes as quote delimiters too, so every quote-like character
+    /// is escaped by doubling it.
+    /// </summary>
+    private readonly struct PowerShellSingleQuotedEscaper : IShellEscaper
+    {
+        // U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9, and U+201B high-reversed-9 single quotation marks
+        public static string SpecialCharacters => "'\u2018\u2019\u201A\u201B";
 
+        public static void WriteEscaped(TextWriter writer, char character)
+        {
+            writer.Write(character);
+            writer.Write(character);
+        }
+    }
     /// <summary>
     /// Generates completion-list items for the names of the given option. Typically used by commands/subcommands for static lookup lists.
     /// </summary>
@@ -146,7 +112,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
         }
 
         var verboseName = o.Name;
-        var helpText = SanitizeHelpDescription(o);
+        var helpText = o.Description;
 
         // generate a completion recognizer for each alias, but have it's 'commit' value
         // be the longest/most verbose for clarity
@@ -210,15 +176,9 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     private static void GenerateStaticCompletionsForCommand(string[] commandPath, Command command, IndentedTextWriter writer)
     {
         writer.Write('\'');
-        for (var index = 0; index < commandPath.Length; index++)
-        {
-            if (index > 0)
-            {
-                writer.Write(';');
-            }
-            writer.Write(commandPath[index]);
-        }
+        writer.WriteJoined(commandPath, ";");
         writer.WriteLine("' {");
+
         writer.Indent++;
         writer.WriteLine("$staticCompletions = @(");
         writer.Indent++;
@@ -242,7 +202,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
                 continue;
             }
             var longName = subcommand.Name;
-            var description = SanitizeHelpDescription(subcommand);
+            var description = subcommand.Description;
             foreach (var subcommandName in subcommand.Names())
             {
                 WriteCompletionResult(writer, subcommandName, longName, "ParameterValue", description);

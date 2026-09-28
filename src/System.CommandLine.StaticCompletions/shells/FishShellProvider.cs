@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.CodeDom.Compiler;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
@@ -95,8 +94,6 @@ public class FishShellProvider : IShellProvider
     // System.CommandLine uses 100_000 as its internal sentinel for ZeroOrMore/OneOrMore.
     private const int UnboundedArityThreshold = 100_000;
 
-    private static readonly SearchValues<char> s_fishQuotedSpecialCharacters = SearchValues.Create("\\'\r\n\t");
-
     /// <summary>
     /// Generate the state machine that walks completed tokens to determine which subcommand context we're in.
     /// For each state, we check if the current word matches a known subcommand (transitioning to that subcommand's state)
@@ -131,7 +128,7 @@ public class FishShellProvider : IShellProvider
             foreach (var sub in visibleSubs)
             {
                 writer.Write("case ");
-                WriteNames(writer, sub.Names());
+                writer.WriteJoined(sub.Names(), " ");
                 writer.WriteLine();
                 writer.Indent++;
                 writer.WriteLine($"set state {stateIdByCommand[sub]}");
@@ -146,7 +143,7 @@ public class FishShellProvider : IShellProvider
                     continue;
 
                 writer.Write(wroteSingleValueCase ? " " : "case ");
-                WriteNames(writer, option.Names());
+                writer.WriteJoined(option.Names(), " ");
                 wroteSingleValueCase = true;
             }
             if (wroteSingleValueCase)
@@ -172,7 +169,7 @@ public class FishShellProvider : IShellProvider
                     {
                         writer.Write(' ');
                     }
-                    WriteNames(writer, option.Names());
+                    writer.WriteJoined(option.Names(), " ");
                     first = false;
                 }
                 writer.WriteLine();
@@ -289,7 +286,7 @@ public class FishShellProvider : IShellProvider
                 bool isBounded = maxValues < UnboundedArityThreshold;
 
                 writer.Write("case ");
-                WriteNames(writer, option.Names());
+                writer.WriteJoined(option.Names(), " ");
                 writer.WriteLine();
                 writer.Indent++;
 
@@ -431,59 +428,23 @@ public class FishShellProvider : IShellProvider
     private const string DynamicCall =
         """command $tokens[1] "[suggest:"(commandline -C)"]" (commandline -cp) 2>/dev/null""";
 
-    private static void WriteNames(IndentedTextWriter writer, string[] names)
-    {
-        for (var index = 0; index < names.Length; index++)
-        {
-            if (index > 0)
-            {
-                writer.Write(' ');
-            }
-            writer.Write(names[index]);
-        }
-    }
-
     private static void WriteFishQuoted(IndentedTextWriter writer, string? value)
     {
         writer.Write('\'');
-
-        if (value is not null && !value.AsSpan().ContainsAny(s_fishQuotedSpecialCharacters))
-        {
-            writer.Write(value);
-        }
-        else if (value is not null)
-        {
-            for (var index = 0; index < value.Length; index++)
-            {
-                var character = value[index];
-
-                switch (character)
-                {
-                    case '\\':
-                        writer.Write("\\\\");
-                        break;
-                    case '\'':
-                        writer.Write("\\'");
-                        break;
-                    case '\r':
-                        writer.Write(' ');
-                        if (index + 1 < value.Length && value[index + 1] == '\n')
-                        {
-                            index++;
-                        }
-                        break;
-                    case '\n':
-                    case '\t':
-                        writer.Write(' ');
-                        break;
-                    default:
-                        writer.Write(character);
-                        break;
-                }
-            }
-        }
-
+        writer.WriteEscaped<FishSingleQuotedEscaper>(value);
         writer.Write('\'');
     }
 
-}
+    /// <summary>
+    /// Inside fish single quotes, only backslash and single quote are special, and both are escaped with a backslash.
+    /// </summary>
+    private readonly struct FishSingleQuotedEscaper : IShellEscaper
+    {
+        public static string SpecialCharacters => "\\'";
+
+        public static void WriteEscaped(TextWriter writer, char character)
+        {
+            writer.Write('\\');
+            writer.Write(character);
+        }
+    }}

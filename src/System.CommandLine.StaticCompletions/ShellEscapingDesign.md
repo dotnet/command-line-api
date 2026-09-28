@@ -232,20 +232,20 @@ Before shell-specific quoting, replace these characters with one space:
 - Carriage return.
 - Tab.
 
-`NormalizeCompletionText` implements this rule for generated static candidates.
-Providers that write quoted text directly to the output apply the same rule while they write.
-
-Descriptions must follow the same record-boundary rule.
-A provider can use a separate description helper when its output format has additional constraints.
+`ShellText.WriteEscaped<TEscaper>` implements this rule for all generated static candidates and descriptions.
+It normalizes the separators itself, before any shell-specific escaping, so a quoting context cannot omit them.
+The `[suggest]` directive in System.CommandLine applies the same rule when it writes dynamic candidates.
 
 Generated scripts must use line feed line endings only.
 Script templates are raw string literals, which take the line endings of the source checkout.
-Providers return their output through `ToScript`, which converts template CRLF sequences to LF.
+Providers return their output through `ShellText.ToScript`, which converts template CRLF sequences to LF.
 
 ## Shell-specific encoding
 
 Each provider must encode data at the last shell syntax boundary.
 A shared generic shell-escape function is not sufficient.
+Each quoting context is an `IShellEscaper`, which lists the characters that are special in that context and writes their escaped form.
+`ShellText.WriteEscaped<TEscaper>` owns the scan, the separator rule, and the output of unchanged text.
 
 ### Bash
 
