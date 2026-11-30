@@ -413,17 +413,11 @@ public class FishShellProvider : IShellProvider
     {
         if (!string.IsNullOrEmpty(description))
         {
-            writer.Write("printf '%s\\t%s\\n' ");
-            WriteFishQuoted(writer, label);
-            writer.Write(' ');
-            WriteFishQuoted(writer, description);
-            writer.WriteLine();
+            writer.WriteTemplateLine<FishSingleQuotedEscaper>($"printf '%s\\t%s\\n' {label} {description}");
         }
         else
         {
-            writer.Write("printf '%s\\n' ");
-            WriteFishQuoted(writer, label);
-            writer.WriteLine();
+            writer.WriteTemplateLine<FishSingleQuotedEscaper>($"printf '%s\\n' {label}");
         }
     }
 
@@ -441,18 +435,14 @@ public class FishShellProvider : IShellProvider
     private const string DynamicCall =
         """command $tokens[1] "[suggest:"(commandline -C)"]" (commandline -cp) 2>/dev/null""";
 
-    private static void WriteFishQuoted(IndentedTextWriter writer, string? value)
-    {
-        writer.Write('\'');
-        writer.WriteEscaped<FishSingleQuotedEscaper>(value);
-        writer.Write('\'');
-    }
-
     /// <summary>
+    /// Encodes a value as a fish single-quoted string.
     /// Inside fish single quotes, only backslash and single quote are special, and both are escaped with a backslash.
     /// </summary>
     private readonly struct FishSingleQuotedEscaper : IShellEscaper
     {
+        public static string Quote => "'";
+
         public static string SpecialCharacters => "\\'";
 
         public static void WriteEscaped(TextWriter writer, char character)

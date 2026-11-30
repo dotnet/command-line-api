@@ -7,6 +7,7 @@ using System.CodeDom.Compiler;
 using System.CommandLine;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
+using static System.CommandLine.StaticCompletions.ShellText;
 
 public class PowerShellShellProvider : IShellProvider
 {
@@ -100,32 +101,19 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
     /// <paramref name="value"/> is the text that PowerShell inserts, <paramref name="name"/> is the text in the
     /// completion list, and every string is a single-quoted PowerShell literal, so no value is evaluated.
     /// </summary>
-    private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText)
-    {
-        writer.Write("[CompletionResult]::new(");
-        WritePowerShellQuoted(writer, value);
-        writer.Write(", ");
-        WritePowerShellQuoted(writer, name);
-        writer.Write(", [CompletionResultType]::");
-        writer.Write(type);
-        writer.Write(", ");
-        WritePowerShellQuoted(writer, helpText ?? value);
-        writer.WriteLine(')');
-    }
-
-    private static void WritePowerShellQuoted(IndentedTextWriter writer, string value)
-    {
-        writer.Write('\'');
-        writer.WriteEscaped<PowerShellSingleQuotedEscaper>(value);
-        writer.Write('\'');
-    }
+    private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText) =>
+        writer.WriteTemplateLine<PowerShellSingleQuotedEscaper>(
+            $"[CompletionResult]::new({value}, {name}, [CompletionResultType]::{Trusted(type)}, {helpText ?? value})");
 
     /// <summary>
+    /// Encodes a value as a PowerShell single-quoted string literal.
     /// PowerShell treats the typographic single quotes as quote delimiters too, so every quote-like character
     /// is escaped by doubling it.
     /// </summary>
     private readonly struct PowerShellSingleQuotedEscaper : IShellEscaper
     {
+        public static string Quote => "'";
+
         // U+0027 apostrophe, U+2018 left, U+2019 right, U+201A low-9, and U+201B high-reversed-9 single quotation marks
         public static string SpecialCharacters => "'\u2018\u2019\u201A\u201B";
 

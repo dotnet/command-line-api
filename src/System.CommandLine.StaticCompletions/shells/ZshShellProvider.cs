@@ -4,6 +4,7 @@
 using System.CodeDom.Compiler;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
+using static System.CommandLine.StaticCompletions.ShellText;
 
 namespace System.CommandLine.StaticCompletions.Shells;
 
@@ -119,7 +120,7 @@ fi
     /// for an option that takes a value; the leading <c>*</c> allows the option more than once. An argument spec is
     /// <c>'[:|*:]:name -- description:action'</c>, where <c>:</c> marks an optional argument and <c>*:</c> a
     /// rest argument. Each spec is single-quoted, so descriptions and values are escaped for both the quotes
-    /// and the <c>_arguments</c> parser (see <see cref="WriteHelp"/> and <see cref="WriteValue"/>).
+    /// and the <c>_arguments</c> parser (see <see cref="ZshHelpEscaper"/> and <see cref="DoublySingleQuotedEscaper"/>).
     /// </remarks>
     private static void GenerateOptionsAndArgumentsForCommand(string binaryName, string[] commandPathForThisCommand, Command command, IndentedTextWriter writer)
     {
@@ -142,12 +143,7 @@ fi
                         continue;
                     }
 
-                    writer.Write('\'');
-                    writer.Write(multiplicity);
-                    writer.Write(name);
-                    writer.Write('[');
-                    WriteHelp(writer, option.Description);
-                    writer.WriteLine("]' \\");
+                    writer.WriteTemplateLine<ZshHelpEscaper>($"'{Trusted(multiplicity)}{Trusted(name)}[{option.Description}]' \\");
                 }
             }
             else
@@ -165,13 +161,7 @@ fi
                         continue;
                     }
 
-                    writer.Write('\'');
-                    writer.Write(multiplicity);
-                    writer.Write(name);
-                    writer.Write("=[");
-                    WriteHelp(writer, option.Description);
-                    writer.Write("]:");
-                    writer.Write(argumentName);
+                    writer.WriteTemplate<ZshHelpEscaper>($"'{Trusted(multiplicity)}{Trusted(name)}=[{option.Description}]:{Trusted(argumentName)}");
                     WriteValueExpression(writer, option, option.IsDynamic, staticCompletions);
                 }
             }
@@ -206,14 +196,10 @@ fi
             {
                 shouldWriteDynamicCompleter = true;
             }
-            writer.Write('\'');
-            writer.Write(cardinality);
-            writer.Write(':');
-            writer.Write(arg.Name);
+            writer.WriteTemplate<ZshHelpEscaper>($"'{Trusted(cardinality)}:{Trusted(arg.Name)}");
             if (arg.Description is string description)
             {
-                writer.Write(" -- ");
-                WriteHelp(writer, description);
+                writer.WriteTemplate<ZshHelpEscaper>($" -- {description}");
             }
             var staticCompletions = arg.IsDynamic ? null : arg.GetCompletions(Completions.CompletionContext.Empty).ToArray();
             WriteValueExpression(writer, arg, arg.IsDynamic, staticCompletions);
@@ -288,11 +274,8 @@ fi
             for (var index = 0; index < staticCompletions.Length; index++)
             {
                 var completion = staticCompletions[index];
-                WriteValue(writer, completion.InsertText ?? completion.Label);
-                writer.Write("\\:\"");
-                WriteHelp(writer, completion.Documentation ?? completion.Detail ?? completion.Label);
-                writer.Write('"');
-                writer.Write(' ');
+                writer.WriteTemplate<ZshHelpEscaper>(
+                    $"{Encode<DoublySingleQuotedEscaper>(completion.InsertText ?? completion.Label)}\\:\"{completion.Documentation ?? completion.Detail ?? completion.Label}\" ");
             }
             writer.Write("))");
         }
@@ -306,7 +289,7 @@ fi
                 {
                     writer.Write(' ');
                 }
-                WriteValue(writer, staticCompletions[index].InsertText ?? staticCompletions[index].Label);
+                writer.WriteEncoded<DoublySingleQuotedEscaper>(staticCompletions[index].InsertText ?? staticCompletions[index].Label);
             }
             writer.Write(')');
         }
@@ -412,11 +395,7 @@ fi
             writer.Indent++;
             foreach (var subcommand in command.Subcommands.Where(s => !s.Hidden))
             {
-                writer.Write('\'');
-                writer.Write(subcommand.Name);
-                writer.Write(':');
-                WriteHelp(writer, subcommand.Description);
-                writer.WriteLine("' \\");
+                writer.WriteTemplateLine<ZshHelpEscaper>($"'{Trusted(subcommand.Name)}:{subcommand.Description}' \\");
             }
             writer.Indent--;
             writer.WriteLine(")");
@@ -441,15 +420,19 @@ fi
     private static bool IsZshOptionName(string name) => name.StartsWith("-", StringComparison.Ordinal);
 
     /// <summary>
-    /// Writes help text for an option, argument, or subcommand description. The text sits inside square brackets or
+    /// Encodes help text for an option, argument, or subcommand description. The text sits inside square brackets or
     /// after a colon in a single-quoted spec that <c>_arguments</c> and <c>_describe</c> parse again, so the characters
     /// that are special to those parsers are escaped with a backslash, and single quotes close and reopen the spec.
+    /// The template writes the spec's quotes, so this context has no quotes of its own.
     /// </summary>
-    private static void WriteHelp(IndentedTextWriter writer, string? value) =>
-        writer.WriteEscaped<ZshHelpEscaper>(value);
-
+    /// <remarks>
+    /// <c>_arguments</c> evaluates value expressions a second time, so a value in an action uses
+    /// <see cref="DoublySingleQuotedEscaper"/> instead.
+    /// </remarks>
     private readonly struct ZshHelpEscaper : IShellEscaper
     {
+        public static string Quote => string.Empty;
+
         public static string SpecialCharacters => "\\\"'[]:$`";
 
         public static void WriteEscaped(TextWriter writer, char character)
@@ -464,12 +447,6 @@ fi
             writer.Write(character);
         }
     }
-    /// <summary>
-    /// Writes a value for an <c>_arguments</c> action. <c>_arguments</c> evaluates value expressions a second time,
-    /// so the value is single-quoted for that evaluation, and those quotes are escaped for the outer single-quoted spec.
-    /// </summary>
-    private static void WriteValue(IndentedTextWriter writer, string value) =>
-        writer.WriteDoublySingleQuoted(value);
 
     /// <summary>
     /// Starts an <c>_arguments</c> call with the flags chosen in <see cref="WriteFunctionPreamble"/>.

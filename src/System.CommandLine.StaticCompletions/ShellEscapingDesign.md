@@ -48,6 +48,7 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
  {
 +    internal interface IShellEscaper
 +    {
++        static abstract string Quote { get; }
 +        static abstract string SpecialCharacters { get; }
 +        static abstract void WriteEscaped(TextWriter writer, char character);
 +    }
@@ -55,23 +56,42 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +    internal static class ShellText
 +    {
 +        internal const string RecordSeparators = "\r\n\t";
-+        internal static void WriteEscaped<TEscaper>(this TextWriter writer, string? value) where TEscaper : IShellEscaper;
-+        internal static void WriteDoublySingleQuoted(this TextWriter writer, string value);
++        internal static void WriteEncoded<TEscaper>(this TextWriter writer, string? value) where TEscaper : IShellEscaper;
++        internal static void WriteTemplate<TEscaper>(this TextWriter writer, [InterpolatedStringHandlerArgument("writer")] ref ShellTemplateHandler<TEscaper> template) where TEscaper : IShellEscaper;
++        internal static void WriteTemplateLine<TEscaper>(this TextWriter writer, [InterpolatedStringHandlerArgument("writer")] ref ShellTemplateHandler<TEscaper> template) where TEscaper : IShellEscaper;
++        internal static TrustedShellText Trusted(string value);
++        internal static EncodedShellText<TEscaper> Encode<TEscaper>(string? value) where TEscaper : IShellEscaper;
 +        internal static void WriteJoined(this TextWriter writer, string[] values, string separator);
 +        internal static string ToScript(this StringWriter writer);
++        private static void WriteEscaped<TEscaper>(this TextWriter writer, string? value) where TEscaper : IShellEscaper;
 +
 +        private static class SpecialCharacters<TEscaper> where TEscaper : IShellEscaper
 +        {
 +            internal static readonly SearchValues<char> Values;
 +        }
 +
-+        private readonly struct DoublySingleQuotedEscaper : IShellEscaper
++        internal readonly struct DoublySingleQuotedEscaper : IShellEscaper
 +        {
-+            internal const string OuterQuote = "'\\''";
++            private const string OuterQuote = "'\\''";
++            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
 +            public static void WriteEscaped(TextWriter writer, char character);
 +        }
 +    }
++
++    [InterpolatedStringHandler]
++    internal readonly ref struct ShellTemplateHandler<TEscaper> where TEscaper : IShellEscaper
++    {
++        public ShellTemplateHandler(int literalLength, int formattedCount, TextWriter writer);
++        public void AppendLiteral(string value);
++        public void AppendFormatted(string? value);
++        public void AppendFormatted<TOther>(EncodedShellText<TOther> value) where TOther : IShellEscaper;
++        public void AppendFormatted(TrustedShellText value);
++    }
++
++    internal readonly record struct TrustedShellText(string Value);
++
++    internal readonly record struct EncodedShellText<TEscaper>(string? Value) where TEscaper : IShellEscaper;
  }
 
  namespace System.CommandLine.StaticCompletions.Shells
@@ -108,13 +128,13 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private static void WriteStateWalker(IndentedTextWriter writer, List<State> states, Dictionary<Command, int> stateIdByCommand);
 +        private static void WriteOptionValueCompletions(IndentedTextWriter writer, List<State> states);
 +        private static void WriteStateCompletions(IndentedTextWriter writer, List<State> states);
-+        private static void WriteFishQuoted(IndentedTextWriter writer, string? value);
 +        private const string DynamicCall = ...;
 +
 +        private sealed record State(int Id, Command Command, Command[] Subcommands, Option[] Options, bool HasValueOptions);
 +
 +        private readonly struct FishSingleQuotedEscaper : IShellEscaper
 +        {
++            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
 +            public static void WriteEscaped(TextWriter writer, char character);
 +        }
@@ -133,12 +153,12 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private static void WriteCompleterPreamble(string binaryName, IndentedTextWriter writer);
 +        private static void WriteFilterAndSort(IndentedTextWriter writer);
 +        private static void WriteCompletionResult(IndentedTextWriter writer, string name, string value, string type, string? helpText);
-+        private static void WritePowerShellQuoted(IndentedTextWriter writer, string value);
 +        private static void WriteOptionNameCompletions(IndentedTextWriter writer, Option o);
 +        private static void WriteArgumentCompletions(IndentedTextWriter writer, Argument argument);
 +
 +        private readonly struct PowerShellSingleQuotedEscaper : IShellEscaper
 +        {
++            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
 +            public static void WriteEscaped(TextWriter writer, char character);
 +        }
@@ -159,11 +179,10 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        private static void WriteEntryPoint(string binaryName, IndentedTextWriter writer);
 +        private static void WriteValueExpression(IndentedTextWriter writer, Symbol symbol, bool isDynamic, CompletionItem[]? staticCompletions);
 +        private static bool IsZshOptionName(string name);
-+        private static void WriteHelp(IndentedTextWriter writer, string? value);
-+        private static void WriteValue(IndentedTextWriter writer, string value);
 +
 +        private readonly struct ZshHelpEscaper : IShellEscaper
 +        {
++            public static string Quote { get; }
 +            public static string SpecialCharacters { get; }
 +            public static void WriteEscaped(TextWriter writer, char character);
 +        }
@@ -232,7 +251,7 @@ Before shell-specific quoting, replace these characters with one space:
 - Carriage return.
 - Tab.
 
-`ShellText.WriteEscaped<TEscaper>` implements this rule for all generated static candidates and descriptions.
+`ShellText.WriteEncoded<TEscaper>` implements this rule for all generated static candidates and descriptions.
 It normalizes the separators itself, before any shell-specific escaping, so a quoting context cannot omit them.
 The `[suggest]` directive in System.CommandLine applies the same rule when it writes dynamic candidates.
 
@@ -244,8 +263,29 @@ Providers return their output through `ShellText.ToScript`, which converts templ
 
 Each provider must encode data at the last shell syntax boundary.
 A shared generic shell-escape function is not sufficient.
-Each quoting context is an `IShellEscaper`, which lists the characters that are special in that context and writes their escaped form.
-`ShellText.WriteEscaped<TEscaper>` owns the scan, the separator rule, and the output of unchanged text.
+Each quoting context is an `IShellEscaper`, which gives the quotes for that context and lists the characters that are special in it.
+The escaper also writes the escaped form of each special character.
+`ShellText.WriteEncoded<TEscaper>` owns the quotes, the scan, the separator rule, and the output of unchanged text.
+
+Providers write script fragments with `ShellText.WriteTemplate<TEscaper>` and `ShellText.WriteTemplateLine<TEscaper>`.
+These methods take an interpolated string handler, `ShellTemplateHandler<TEscaper>`.
+The literal parts of the template are script text.
+Each `string` hole is encoded with `TEscaper`, including its quotes.
+The handler accepts no other hole types, so each value that is not a `string` needs an explicit encoding choice:
+
+- `ShellText.Trusted(value)` writes author-controlled script text without encoding.
+- `ShellText.Encode<TOther>(value)` encodes one hole for a different quoting context.
+
+For example, the PowerShell provider writes each completion result with this template:
+
+```csharp
+writer.WriteTemplateLine<PowerShellSingleQuotedEscaper>(
+    $"[CompletionResult]::new({value}, {name}, [CompletionResultType]::{Trusted(type)}, {helpText ?? value})");
+```
+
+Encoding is the default for a `string` hole, so a missing wrapper cannot insert unencoded completion data.
+A reviewer must examine each `Trusted` hole and confirm that its value is inside the trust boundary.
+The handler cannot stop a provider from writing data with `TextWriter.Write` directly.
 
 ### Bash
 

@@ -321,7 +321,7 @@ public class BashShellProvider : IShellProvider
             {
                 writer.Write(' ');
             }
-            writer.WriteDoublySingleQuoted(words[index]);
+            writer.WriteEncoded<ShellText.DoublySingleQuotedEscaper>(words[index]);
         }
         writer.Write('\'');
     }
