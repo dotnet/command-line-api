@@ -56,10 +56,12 @@ internal static class ShellText
     }
 
     /// <summary>
-    /// Writes a script fragment in which every <see cref="string"/> hole is encoded with <typeparamref name="TEscaper"/>.
+    /// Writes a script fragment in which strings and lists of strings are encoded with <typeparamref name="TEscaper"/>.
     /// </summary>
     /// <remarks>
-    /// The literal parts of the interpolated string are script text, and each hole is data.
+    /// The literal parts of the interpolated string are script text. Each string or list hole is data,
+    /// and each list item is encoded separately. A list hole uses a space between items by default.
+    /// Use <see cref="Separated"/> to specify a different separator.
     /// Use <see cref="Trusted"/> for an author-controlled hole that is script text,
     /// and <see cref="Encode{TOther}"/> for a hole in a different quoting context.
     /// <example>
@@ -99,6 +101,13 @@ internal static class ShellText
     /// </summary>
     internal static EncodedShellText<TEscaper> Encode<TEscaper>(string? value)
         where TEscaper : IShellEscaper => new(value);
+
+    /// <summary>
+    /// Marks <paramref name="values"/> for separate encoding with trusted script text between the items.
+    /// </summary>
+    /// <remarks>Use <see cref="Trusted"/> for the separator. Do not use completion data as the separator.</remarks>
+    internal static SeparatedShellValues Separated(IReadOnlyList<string> values, TrustedShellText separator) =>
+        new(values, separator);
 
     /// <summary>
     /// Writes <paramref name="value"/> for the quoting context described by <typeparamref name="TEscaper"/>.

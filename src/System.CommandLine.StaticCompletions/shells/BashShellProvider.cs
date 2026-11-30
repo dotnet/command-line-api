@@ -4,6 +4,7 @@
 using System.CodeDom.Compiler;
 using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
+using static System.CommandLine.StaticCompletions.ShellText;
 
 namespace System.CommandLine.StaticCompletions.Shells;
 
@@ -88,9 +89,7 @@ public class BashShellProvider : IShellProvider
         writer.WriteLine();
 
         // fill in a set of completions for all of the subcommands and flag options for the top-level command
-        writer.Write("opts=");
-        WriteStaticWordList(writer, completionWords);
-        writer.WriteLine();
+        writer.WriteTemplateLine<DoublySingleQuotedEscaper>($"opts='{completionWords}'");
         writer.WriteLine();
 
         // emit a short-circuit for when the first argument index (COMP_CWORD) is 1 (the top-level command word)
@@ -183,8 +182,8 @@ public class BashShellProvider : IShellProvider
     /// Adds the static words in <c>$opts</c> (subcommands, options, and static argument values) that start with <c>$cur</c>.
     /// </summary>
     /// <remarks>
-    /// <c>compgen -W</c> parses <c>$opts</c> as shell words, so each word in <c>$opts</c> is single-quoted
-    /// (see <see cref="WriteStaticWordList"/>). <c>compgen</c> prints one match per line, and the <c>read</c> loop adds
+    /// <c>compgen -W</c> parses <c>$opts</c> as shell words, so each word in <c>$opts</c> is encoded separately
+    /// (see <see cref="DoublySingleQuotedEscaper"/>). <c>compgen</c> prints one match per line, and the <c>read</c> loop adds
     /// each line to <c>COMPREPLY</c> unchanged, so a match that contains spaces stays one candidate.
     /// </remarks>
     private const string OptsChoicesPrompt =
@@ -291,9 +290,8 @@ public class BashShellProvider : IShellProvider
             }
             else
             {
-                writer.Write(StaticChoicesPromptStart);
-                WriteStaticWordList(writer, staticCompletions!);
-                writer.WriteLine(StaticChoicesPromptEnd);
+                writer.WriteTemplateLine<DoublySingleQuotedEscaper>(
+                    $"{Trusted(StaticChoicesPromptStart)}'{staticCompletions!}'{Trusted(StaticChoicesPromptEnd)}");
             }
             writer.WriteLine("return");
             writer.Indent--;
@@ -306,23 +304,5 @@ public class BashShellProvider : IShellProvider
             writer.WriteLine("esac");
             writer.WriteLine();
         }
-    }
-
-    /// <summary>
-    /// Writes a single-quoted bash word containing a space-separated list of individually single-quoted words.
-    /// The result is suitable for <c>compgen -W</c>, which performs another round of shell word parsing.
-    /// </summary>
-    private static void WriteStaticWordList(IndentedTextWriter writer, List<string> words)
-    {
-        writer.Write('\'');
-        for (var index = 0; index < words.Count; index++)
-        {
-            if (index > 0)
-            {
-                writer.Write(' ');
-            }
-            writer.WriteEncoded<ShellText.DoublySingleQuotedEscaper>(words[index]);
-        }
-        writer.Write('\'');
     }
 }

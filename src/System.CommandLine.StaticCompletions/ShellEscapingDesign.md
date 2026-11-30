@@ -61,6 +61,7 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +        internal static void WriteTemplateLine<TEscaper>(this TextWriter writer, [InterpolatedStringHandlerArgument("writer")] ref ShellTemplateHandler<TEscaper> template) where TEscaper : IShellEscaper;
 +        internal static TrustedShellText Trusted(string value);
 +        internal static EncodedShellText<TEscaper> Encode<TEscaper>(string? value) where TEscaper : IShellEscaper;
++        internal static SeparatedShellValues Separated(IReadOnlyList<string> values, TrustedShellText separator);
 +        internal static void WriteJoined(this TextWriter writer, string[] values, string separator);
 +        internal static string ToScript(this StringWriter writer);
 +        private static void WriteEscaped<TEscaper>(this TextWriter writer, string? value) where TEscaper : IShellEscaper;
@@ -82,9 +83,12 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +    [InterpolatedStringHandler]
 +    internal readonly ref struct ShellTemplateHandler<TEscaper> where TEscaper : IShellEscaper
 +    {
++        private readonly TextWriter _writer;
 +        public ShellTemplateHandler(int literalLength, int formattedCount, TextWriter writer);
 +        public void AppendLiteral(string value);
 +        public void AppendFormatted(string? value);
++        public void AppendFormatted(IReadOnlyList<string> values);
++        public void AppendFormatted(SeparatedShellValues value);
 +        public void AppendFormatted<TOther>(EncodedShellText<TOther> value) where TOther : IShellEscaper;
 +        public void AppendFormatted(TrustedShellText value);
 +    }
@@ -92,6 +96,8 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 +    internal readonly record struct TrustedShellText(string Value);
 +
 +    internal readonly record struct EncodedShellText<TEscaper>(string? Value) where TEscaper : IShellEscaper;
++
++    internal readonly record struct SeparatedShellValues(IReadOnlyList<string> Values, TrustedShellText Separator);
  }
 
  namespace System.CommandLine.StaticCompletions.Shells
@@ -107,7 +113,6 @@ Unchanged members are omitted, and unchanged containing types are shown as conte
 -        internal static string? GenerateOptionHandler(Option option);
 +        private static void WriteState(IndentedTextWriter writer);
 +        private static void WriteOptionHandlers(Command command, IndentedTextWriter writer);
-+        private static void WriteStaticWordList(IndentedTextWriter writer, List<string> words);
 +        private const string DynamicChoicesPrompt = ...;
 +        private const string OptsChoicesPrompt = ...;
 +        private const string StaticChoicesPromptStart = ...;
@@ -271,10 +276,16 @@ Providers write script fragments with `ShellText.WriteTemplate<TEscaper>` and `S
 These methods take an interpolated string handler, `ShellTemplateHandler<TEscaper>`.
 The literal parts of the template are script text.
 Each `string` hole is encoded with `TEscaper`, including its quotes.
-The handler accepts no other hole types, so each value that is not a `string` needs an explicit encoding choice:
+For an `IReadOnlyList<string>` hole, each item is encoded separately.
+The default separator is a space.
+An empty list writes no text.
+Other supported hole types make the encoding choice explicit:
 
 - `ShellText.Trusted(value)` writes author-controlled script text without encoding.
 - `ShellText.Encode<TOther>(value)` encodes one hole for a different quoting context.
+- `ShellText.Separated(values, ShellText.Trusted(", "))` encodes a list with the specified separator.
+
+The separator is trusted script syntax, not completion data.
 
 For example, the PowerShell provider writes each completion result with this template:
 
@@ -283,14 +294,19 @@ writer.WriteTemplateLine<PowerShellSingleQuotedEscaper>(
     $"[CompletionResult]::new({value}, {name}, [CompletionResultType]::{Trusted(type)}, {helpText ?? value})");
 ```
 
-Encoding is the default for a `string` hole, so a missing wrapper cannot insert unencoded completion data.
-A reviewer must examine each `Trusted` hole and confirm that its value is inside the trust boundary.
+Encoding is the default for string and list holes, so a missing wrapper cannot insert unencoded completion data.
+A reviewer must examine each `Trusted` value and confirm that it is inside the trust boundary.
 The handler cannot stop a provider from writing data with `TextWriter.Write` directly.
 
 ### Bash
 
 `compgen -W` parses its word-list argument as shell words.
 The generated script also parses the assignment that contains that word list.
+The Bash provider writes the outer quotes in the template and encodes each list item for both parsing stages:
+
+```csharp
+writer.WriteTemplateLine<DoublySingleQuotedEscaper>($"opts='{completionWords}'");
+```
 
 The Bash provider must:
 
