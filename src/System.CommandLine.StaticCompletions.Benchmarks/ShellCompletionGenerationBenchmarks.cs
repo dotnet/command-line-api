@@ -7,6 +7,13 @@ using BenchmarkDotNet.Attributes;
 
 namespace System.CommandLine.StaticCompletions.Benchmarks;
 
+/// <summary>
+/// Measures each built-in shell provider while it generates a script for the same medium-sized command tree.
+/// </summary>
+/// <remarks>
+/// The global setup builds the command tree once, so each benchmark measures generation rather than setup.
+/// Use the memory diagnoser to compare allocation changes between providers.
+/// </remarks>
 [MemoryDiagnoser]
 public class ShellCompletionGenerationBenchmarks
 {

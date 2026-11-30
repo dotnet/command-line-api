@@ -27,12 +27,12 @@ internal interface IShellEscaper
 }
 
 /// <summary>
-/// Shared text primitives for writing generated shell scripts.
+/// Writes generated shell text while applying shared completion-record rules and shell-specific escaping.
 /// </summary>
 internal static class ShellText
 {
     /// <summary>
-    /// Characters that completion protocols use as record or field boundaries.
+    /// Record and field separators that must be normalized so one completion remains one record.
     /// </summary>
     internal const string RecordSeparators = "\r\n\t";
 
@@ -95,8 +95,9 @@ internal static class ShellText
     }
 
     /// <summary>
-    /// Writes <paramref name="values"/> separated by <paramref name="separator"/>.
+    /// Writes already-encoded <paramref name="values"/> with <paramref name="separator"/> between them.
     /// </summary>
+    /// <remarks>This writes each value directly so the caller does not need to allocate a joined string.</remarks>
     internal static void WriteJoined(this TextWriter writer, string[] values, string separator)
     {
         for (var index = 0; index < values.Length; index++)

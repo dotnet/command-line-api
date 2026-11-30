@@ -13,6 +13,9 @@ using Xunit;
 
 namespace System.CommandLine.Suggest.Tests
 {
+    /// <summary>
+    /// Verifies that the installed shell shims pass completion records to their shells as literal values.
+    /// </summary>
     public class SuggestionShellExecutionTests
     {
         [ShellToolFact("bash")]
@@ -164,6 +167,9 @@ namespace System.CommandLine.Suggest.Tests
         }
     }
 
+    /// <summary>
+    /// Skips a shim test when its shell executable is not installed.
+    /// </summary>
     internal sealed class ShellToolFactAttribute : FactAttribute
     {
         public ShellToolFactAttribute(string executable)
