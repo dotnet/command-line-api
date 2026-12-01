@@ -20,11 +20,17 @@ dotnet-suggest script bash >~/.dotnet-suggest-shim.bash
 echo '. ~/.dotnet-suggest-shim.bash' >>~/.bashrc
 ```
 
+After you update the tool, run the first command again to update the installed script.
+Start a new shell or source the updated script.
+
 ### zsh
 ```sh
 dotnet-suggest script zsh >~/.dotnet-suggest-shim.zsh
 echo '. ~/.dotnet-suggest-shim.zsh' >>~/.zshrc
 ```
+
+After you update the tool, run the first command again to update the installed script.
+Start a new shell or source the updated script.
 
 ### PowerShell
 
@@ -33,5 +39,8 @@ Add the contents of [dotnet-suggest-shim.ps1](https://github.com/dotnet/command-
 ```console
 > echo $profile
 ```
+
+After you update the tool, replace the shim in your profile with the updated script.
+Start a new shell or reload your profile.
 
 (For other shells, please [look for](https://github.com/dotnet/command-line-api/issues?q=is%3Aissue+is%3Aopen+label%3A%22shell+suggestion%22) or open an [issue](https://github.com/dotnet/command-line-api/issues).)

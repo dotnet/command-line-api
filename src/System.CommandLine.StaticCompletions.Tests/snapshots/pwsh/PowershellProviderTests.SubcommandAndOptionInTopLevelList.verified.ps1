@@ -1,4 +1,4 @@
-﻿using namespace System.Management.Automation
+using namespace System.Management.Automation
 using namespace System.Management.Automation.Language
 
 Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
@@ -22,8 +22,8 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
     switch ($command) {
         'mycommand' {
             $staticCompletions = @(
-                [CompletionResult]::new('--name', '--name', [CompletionResultType]::ParameterName, "--name")
-                [CompletionResult]::new('subcommand', 'subcommand', [CompletionResultType]::ParameterValue, "subcommand")
+                [CompletionResult]::new('--name', '--name', [CompletionResultType]::ParameterName, '--name')
+                [CompletionResult]::new('subcommand', 'subcommand', [CompletionResultType]::ParameterValue, 'subcommand')
             )
             $completions += $staticCompletions
             break
@@ -35,5 +35,6 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
             break
         }
     }
-    $completions | Where-Object -FilterScript { $_.CompletionText -like "$wordToComplete*" } | Sort-Object -Property ListItemText
+    $escapedWordToComplete = [WildcardPattern]::Escape($wordToComplete)
+    $completions | Where-Object -FilterScript { $_.CompletionText -like "$escapedWordToComplete*" } | Sort-Object -Property ListItemText
 }

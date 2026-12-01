@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CodeDom.Compiler;
+using System.CommandLine.Completions;
 using System.CommandLine.StaticCompletions.Resources;
+using static System.CommandLine.StaticCompletions.ShellText;
 
 namespace System.CommandLine.StaticCompletions.Shells;
 
@@ -17,6 +19,11 @@ public class ZshShellProvider : IShellProvider
     // override the ToString method to return the argument name so that CLI help is cleaner for 'default' values
     public override string ToString() => ArgumentName;
 
+    /// <summary>
+    /// The <c>_arguments</c> state name for dynamic values. A spec whose action is <c>-&gt;suggest</c> makes
+    /// <c>_arguments</c> set <c>$state</c> to this name, and the <c>case $state</c> block that
+    /// <see cref="GenerateDynamicCompleter"/> writes then asks the application for candidates.
+    /// </summary>
     private const string StateName = "suggest";
 
     public string GenerateCompletions(Command command)
@@ -27,6 +34,47 @@ public class ZshShellProvider : IShellProvider
         string[] pathToCurrentCommand = [command.Name];
 
 
+        WriteFunctionPreamble(binaryName, writer);
+
+        writer.Indent++;
+        writer.WriteLine(ArgumentsHandler);
+        writer.Indent++;
+        GenerateOptionsAndArgumentsForCommand(binaryName, pathToCurrentCommand, command, writer);
+        writer.Indent--;
+
+        // tiny hack here - for dynamic completions we need to know what the entire command line is,
+        // so we stash it in a variable and then use it in the dynamic completion handlers
+        writer.WriteLine($$"""local original_args="{{binaryName}} ${line[@]}" """);
+
+        writer.Indent--;
+        writer.Indent++;
+        GenerateSubcommandList(binaryName, pathToCurrentCommand, command, writer);
+        writer.Indent--;
+        writer.WriteLine("}");
+        writer.WriteLine();
+
+        GenerateSubcommandHandlers(pathToCurrentCommand, command, writer);
+        writer.Indent--;
+        WriteEntryPoint(binaryName, writer);
+        writer.Flush();
+        return textWriter.ToScript();
+    }
+
+    /// <summary>
+    /// Writes the <c>#compdef</c> header and the start of the root completion function.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>#compdef</c> tells <c>compinit</c> which command the file completes when it is on <c>$fpath</c>.</item>
+    /// <item><c>is-at-least</c> selects the <c>_arguments</c> flags: <c>-s</c> allows bundled single-letter options,
+    /// <c>-S</c> (zsh 5.2 and later) stops option parsing at <c>--</c>, and <c>-C</c> lets actions set
+    /// <c>$curcontext</c> so that <c>-&gt;state</c> actions work.</item>
+    /// <item>The <c>local</c> declarations keep the variables that <c>_arguments</c> sets
+    /// (<c>state</c>, <c>line</c>, <c>opt_args</c>, and others) inside this function.</item>
+    /// </list>
+    /// </remarks>
+    private static void WriteFunctionPreamble(string binaryName, IndentedTextWriter writer)
+    {
         writer.WriteLine($"#compdef {binaryName}");
         writer.WriteLine();
         writer.WriteLine("autoload -U is-at-least");
@@ -46,26 +94,15 @@ _{{binaryName}}() {
 
     local context curcontext="$curcontext" state state_descr line
 """);
+    }
 
-        writer.Indent++;
-        writer.WriteLine(ArgumentsHandler());
-        writer.Indent++;
-        GenerateOptionsAndArgumentsForCommand(binaryName, pathToCurrentCommand, command, writer);
-        writer.Indent--;
-
-        // tiny hack here - for dynamic completions we need to know what the entire command line is,
-        // so we stash it in a variable and then use it in the dynamic completion handlers
-        writer.WriteLine($$"""local original_args="{{binaryName}} ${line[@]}" """);
-
-        writer.Indent--;
-        writer.Indent++;
-        GenerateSubcommandList(binaryName, pathToCurrentCommand, command, writer);
-        writer.Indent--;
-        writer.WriteLine("}");
-        writer.WriteLine();
-
-        GenerateSubcommandHandlers(pathToCurrentCommand, command, writer);
-        writer.Indent--;
+    /// <summary>
+    /// Writes the code that runs when zsh loads the file. When <c>compinit</c> autoloads the file as the
+    /// <c>_binary</c> function, <c>$funcstack[1]</c> is that function, so the completion runs at once.
+    /// When the user sources the file directly, <c>compdef</c> registers the function for the binary instead.
+    /// </summary>
+    private static void WriteEntryPoint(string binaryName, IndentedTextWriter writer)
+    {
         writer.WriteLine($$"""
 if [ "$funcstack[1]" = "_{{binaryName}}" ]; then
     _{{binaryName}} "$@"
@@ -73,22 +110,40 @@ else
     compdef _{{binaryName}} {{binaryName}}
 fi
 """);
-        writer.Flush();
-        return textWriter.ToString();
     }
 
+    /// <summary>
+    /// Writes one <c>_arguments</c> spec per option name and argument of the command.
+    /// </summary>
+    /// <remarks>
+    /// An option spec is <c>'[*]name[description]'</c> for a flag, and <c>'[*]name=[description]:helpname:action'</c>
+    /// for an option that takes a value; the leading <c>*</c> allows the option more than once. An argument spec is
+    /// <c>'[:|*:]:name -- description:action'</c>, where <c>:</c> marks an optional argument and <c>*:</c> a
+    /// rest argument. Each spec is single-quoted, so descriptions and values are escaped for both the quotes
+    /// and the <c>_arguments</c> parser (see <see cref="ZshHelpEscaper"/> and <see cref="DoublySingleQuotedEscaper"/>).
+    /// </remarks>
     private static void GenerateOptionsAndArgumentsForCommand(string binaryName, string[] commandPathForThisCommand, Command command, IndentedTextWriter writer)
     {
         var shouldWriteDynamicCompleter = false;
         foreach (var option in command.HierarchicalOptions())
         {
+            var optionNames = option.Names();
+            if (!optionNames.Any(IsZshOptionName))
+            {
+                continue;
+            }
+
             var multiplicity = option.Arity.MaximumNumberOfValues > 1 ? "*" : "";
-            var helpText = SanitizeHelp(option.Description);
             if (option.IsFlag())
             {
-                foreach (var name in option.Names())
+                foreach (var name in optionNames)
                 {
-                    writer.WriteLine($"'{multiplicity}{name}[{helpText}]' \\");
+                    if (!IsZshOptionName(name))
+                    {
+                        continue;
+                    }
+
+                    writer.WriteTemplateLine<ZshHelpEscaper>($"'{Trusted(multiplicity)}{Trusted(name)}[{option.Description}]' \\");
                 }
             }
             else
@@ -98,18 +153,28 @@ fi
                     shouldWriteDynamicCompleter = true;
                 }
                 var argumentName = option.HelpName ?? " ";
-                var argumentValues = ZshValueExpression(option);
-                foreach (var name in option.Names())
+                var staticCompletions = option.IsDynamic ? null : option.GetCompletions(Completions.CompletionContext.Empty).ToArray();
+                foreach (var name in optionNames)
                 {
-                    writer.Write($"'{multiplicity}{name}=[{helpText}]:{argumentName}");
-                    WriteValueExpression(writer, argumentValues);
+                    if (!IsZshOptionName(name))
+                    {
+                        continue;
+                    }
+
+                    writer.WriteTemplate<ZshHelpEscaper>($"'{Trusted(multiplicity)}{Trusted(name)}=[{option.Description}]:{Trusted(argumentName)}");
+                    WriteValueExpression(writer, option, option.IsDynamic, staticCompletions);
                 }
             }
         }
 
         var catch_all_emitted = false;
-        foreach (var arg in command.Arguments.Where(c => !c.Hidden))
+        foreach (var arg in command.Arguments)
         {
+            if (arg.Hidden)
+            {
+                continue;
+            }
+
             var isMultiValued = arg.Arity.MaximumNumberOfValues > 1;
             if (catch_all_emitted && isMultiValued)
             {
@@ -131,19 +196,28 @@ fi
             {
                 shouldWriteDynamicCompleter = true;
             }
-            var helpText = SanitizeHelp(arg.Description is string d ? " -- " + d : "");
-            var completions = ZshValueExpression(arg);
-            writer.Write($"'{cardinality}:{arg.Name}{helpText}");
-            WriteValueExpression(writer, completions);
+            writer.WriteTemplate<ZshHelpEscaper>($"'{Trusted(cardinality)}:{Trusted(arg.Name)}");
+            if (arg.Description is string description)
+            {
+                writer.WriteTemplate<ZshHelpEscaper>($" -- {description}");
+            }
+            var staticCompletions = arg.IsDynamic ? null : arg.GetCompletions(Completions.CompletionContext.Empty).ToArray();
+            WriteValueExpression(writer, arg, arg.IsDynamic, staticCompletions);
         }
 
         if (command.Subcommands.Any(c => !c.Hidden))
         {
-            var parentSubcommandHandlerName = string.Join("__", commandPathForThisCommand);
-            writer.WriteLine($"\":: :_{parentSubcommandHandlerName}_commands\" \\");
-            writer.WriteLine($"\"*::: :->{command.Name}\" \\");
+            // the first remaining word is completed from the subcommand list, and the words after it
+            // set $state to the command name so that GenerateSubcommandList can complete them
+            writer.Write("\":: :_");
+            writer.WriteJoined(commandPathForThisCommand, "__");
+            writer.WriteLine("_commands\" \\");
+            writer.Write("\"*::: :->");
+            writer.Write(command.Name);
+            writer.WriteLine("\" \\");
         }
 
+        // ret=0 tells the completion system that candidates were added
         writer.WriteLine("&& ret=0");
 
         if (shouldWriteDynamicCompleter)
@@ -154,32 +228,84 @@ fi
             writer.Indent--;
             writer.WriteLine("esac");
         }
+    }
 
-        static void WriteValueExpression(IndentedTextWriter writer, string[]? argumentValues)
+    /// <summary>
+    /// Writes the value action of an <c>_arguments</c> spec, followed by the spec's closing quote and line continuation.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>:-&gt;suggest</c> hands dynamic values to <see cref="GenerateDynamicCompleter"/>.</item>
+    /// <item><c>:_files</c> and <c>:_urls</c> use the zsh completion functions for file and URL values.</item>
+    /// <item><c>:((value\:"description" ...))</c> lists static values with descriptions.</item>
+    /// <item><c>:(value ...)</c> lists static values without descriptions.</item>
+    /// <item><c>: </c> offers no values but still tells <c>_arguments</c> that a value is expected.</item>
+    /// </list>
+    /// </remarks>
+    private static void WriteValueExpression(IndentedTextWriter writer, Symbol symbol, bool isDynamic, CompletionItem[]? staticCompletions)
+    {
+        if (isDynamic)
         {
-            if (argumentValues is null || argumentValues.Length == 0)
+            writer.Write(":->");
+            writer.Write(StateName);
+        }
+        else if (staticCompletions is null || staticCompletions.Length == 0)
+        {
+            //TODO: attempt to do zsh helpers here
+            if (symbol is Option<FileInfo> || symbol is Argument<FileInfo>)
             {
-                writer.Write($": ");
+                writer.Write(":_files");
             }
-            else if (argumentValues.Length == 1)
+            else if (symbol is Option<Uri> || symbol is Argument<Uri>)
             {
-                writer.Write($":{argumentValues[0]}");
+                writer.Write(":_urls");
             }
             else
             {
-                writer.Write(':');
-                writer.Write(argumentValues[0]);
-                foreach (var line in argumentValues[1..^1])
-                {
-                    writer.Write(line);
-                    writer.Write(" ");
-                }
-                writer.Write(argumentValues[^1]);
+                writer.Write(": ");
             }
-            writer.WriteLine("' \\");
         }
+        else if (staticCompletions.Any(c => c.InsertText is not null || c.Detail is not null || c.Documentation is not null))
+        {
+            // since any item had 'help', we use the help form of value completions.
+            // note the double parens - this ensures that the descriptions are parsed and not treated as part of the value
+            // syntax here is value\:"helptext"
+            writer.Write(":((");
+            for (var index = 0; index < staticCompletions.Length; index++)
+            {
+                var completion = staticCompletions[index];
+                writer.WriteTemplate<ZshHelpEscaper>(
+                    $"{Encode<DoublySingleQuotedEscaper>(completion.InsertText ?? completion.Label)}\\:\"{completion.Documentation ?? completion.Detail ?? completion.Label}\" ");
+            }
+            writer.Write("))");
+        }
+        else
+        {
+            // since none have help, we use the raw form
+            writer.Write(":(");
+            for (var index = 0; index < staticCompletions.Length; index++)
+            {
+                if (index > 0)
+                {
+                    writer.Write(' ');
+                }
+                writer.WriteEncoded<DoublySingleQuotedEscaper>(staticCompletions[index].InsertText ?? staticCompletions[index].Label);
+            }
+            writer.Write(')');
+        }
+        writer.WriteLine("' \\");
     }
 
+
+    /// <summary>
+    /// Writes the <c>case $state</c> block that completes the words after a subcommand name.
+    /// </summary>
+    /// <remarks>
+    /// The <c>*::: :-&gt;command</c> spec sets <c>$state</c> to the command name and leaves the remaining words in
+    /// <c>$line</c>. The block then shifts the subcommand word back into <c>$words</c>, increments <c>CURRENT</c>
+    /// to match, and extends <c>curcontext</c>, so the nested <c>_arguments</c> call sees the subcommand as its
+    /// command word. A <c>case</c> on the subcommand word selects the specs for that subcommand.
+    /// </remarks>
     private static void GenerateSubcommandList(string binaryName, string[] pathToCurrentCommand, Command command, IndentedTextWriter writer)
     {
         if (command.Subcommands.Count == 0)
@@ -208,7 +334,7 @@ fi
             // generate help stubs for this subcommand
             writer.WriteLine($"({subcommand.Name})");
             writer.Indent++;
-            writer.WriteLine(ArgumentsHandler());
+            writer.WriteLine(ArgumentsHandler);
             writer.Indent++;
             GenerateOptionsAndArgumentsForCommand(binaryName, pathToSubcommand, subcommand, writer);
             GenerateSubcommandList(binaryName, pathToSubcommand, subcommand, writer);
@@ -224,6 +350,15 @@ fi
         writer.WriteLine("esac");
     }
 
+    /// <summary>
+    /// Writes the <c>case</c> branch for <see cref="StateName"/>, which asks the application for dynamic candidates.
+    /// </summary>
+    /// <remarks>
+    /// The binary receives <c>[suggest:N]</c>, where N is the length of <c>$original_args</c> (the cursor is at
+    /// the end of the line), and the command line as one argument. <c>${(f)result}</c> splits the output into one
+    /// candidate per line, and <c>_describe</c> offers them. Candidates are only stored in an array and passed as
+    /// data, never evaluated. <c>2&gt;/dev/null</c> keeps application errors out of the terminal.
+    /// </remarks>
     private static void GenerateDynamicCompleter(string binaryName, IndentedTextWriter writer)
     {
         writer.WriteLine($"({StateName})");
@@ -232,7 +367,7 @@ fi
         writer.WriteLine($"local result=$({binaryName} \"[{StateName}:${{#original_args}}]\" \"${{original_args}}\" 2>/dev/null)");
         writer.WriteLine("for line in ${(f)result}; do");
         writer.Indent++;
-        writer.WriteLine("completions+=(${(q)line})");
+        writer.WriteLine("""completions+=("$line")""");
         writer.Indent--;
         writer.WriteLine("done");
         writer.WriteLine("_describe 'completions' $completions && ret=0");
@@ -240,6 +375,11 @@ fi
         writer.WriteLine(";;");
     }
 
+    /// <summary>
+    /// Writes a <c>_&lt;path&gt;_commands</c> function for each command, which offers the command's subcommands and
+    /// their descriptions through <c>_describe</c>. The <c>(( $+functions[...] )) ||</c> guard keeps a function that
+    /// is already defined, so the user can override it. Each entry is a single-quoted <c>name:description</c> pair.
+    /// </summary>
     private static void GenerateSubcommandHandlers(string[] pathToThisCommand, Command command, IndentedTextWriter writer)
     {
 
@@ -255,7 +395,7 @@ fi
             writer.Indent++;
             foreach (var subcommand in command.Subcommands.Where(s => !s.Hidden))
             {
-                writer.WriteLine($"'{subcommand.Name}:{SanitizeHelp(subcommand.Description)}' \\");
+                writer.WriteTemplateLine<ZshHelpEscaper>($"'{Trusted(subcommand.Name)}:{subcommand.Description}' \\");
             }
             writer.Indent--;
             writer.WriteLine(")");
@@ -277,100 +417,43 @@ fi
         }
     }
 
-    private static string SanitizeHelp(string? s) =>
-        s?
-            .Replace("\"", "\\\"")
-            .Replace("\'", "'\\''")
-            .Replace("[", "\\[")
-            .Replace("]", "\\]")
-            .Replace(":", "\\:")
-            .Replace("$", "\\$")
-            .Replace("`", "\\`")
-            .Replace("\r\n", " ")
-            .Replace('\n', ' ')
-            ?? "";
+    private static bool IsZshOptionName(string name) => name.StartsWith("-", StringComparison.Ordinal);
 
-    private static string SanitizeValue(string? s) =>
-        s?
-            .Replace("\\", "\\\\")
-            .Replace("\'", "'\\''")
-            .Replace("[", "\\[")
-            .Replace("]", "\\]")
-            .Replace(":", "\\:")
-            .Replace("$", "\\$")
-            .Replace("`", "\\`")
-            .Replace("(", "\\(")
-            .Replace(")", "\\)")
-            .Replace(" ", "\\ ")
-        ?? "";
-
-    private static string[]? ZshValueExpression(Option option)
+    /// <summary>
+    /// Encodes help text for an option, argument, or subcommand description. The text sits inside square brackets or
+    /// after a colon in a single-quoted spec that <c>_arguments</c> and <c>_describe</c> parse again, so the characters
+    /// that are special to those parsers are escaped with a backslash, and single quotes close and reopen the spec.
+    /// The template writes the spec's quotes, so this context has no quotes of its own.
+    /// </summary>
+    /// <remarks>
+    /// <c>_arguments</c> evaluates value expressions a second time, so a value in an action uses
+    /// <see cref="DoublySingleQuotedEscaper"/> instead.
+    /// </remarks>
+    private readonly struct ZshHelpEscaper : IShellEscaper
     {
-        if (option.IsDynamic)
+        public static string Quote => string.Empty;
+
+        public static string SpecialCharacters => "\\\"'[]:$`";
+
+        public static void WriteEscaped(TextWriter writer, char character)
         {
-            return [$"->{StateName}"];
-        }
-        else
-        {
-            return ZshValueExpression(option as Symbol);
+            if (character == '\'')
+            {
+                writer.Write("'\\''");
+                return;
+            }
+
+            writer.Write('\\');
+            writer.Write(character);
         }
     }
 
-    private static string[]? ZshValueExpression(Argument arg)
-    {
-        if (arg.IsDynamic)
-        {
-            return [$"->{StateName}"];
-        }
-        else
-        {
-            return ZshValueExpression(arg as Symbol);
-        }
-    }
-
-    private static string[]? ZshValueExpression(Symbol sym)
-    {
-        var staticCompletions = sym.GetCompletions(Completions.CompletionContext.Empty).ToArray();
-        if (staticCompletions.Length == 0)
-        {
-            //TODO: attempt to do zsh helpers here
-            if (sym is Option<FileInfo> || sym is Argument<FileInfo>)
-            {
-                return ["_files"];
-            }
-            else if (sym is Option<Uri> || sym is Argument<Uri>)
-            {
-                return ["_urls"];
-            }
-
-            return null;
-        }
-        else
-        {
-            if (staticCompletions.Any(c => c.InsertText is not null || c.Detail is not null || c.Documentation is not null))
-            {
-                // since any item had 'help', we use the help form of value completions.
-                // note the double parens - this ensures that the descriptions are parsed and not treated as part of the value
-                var lines = new List<string>(staticCompletions.Length + 2) { "((" };
-                foreach (var completion in staticCompletions)
-                {
-                    var insertText = completion.InsertText ?? completion.Label;
-                    var documentation = completion.Documentation ?? completion.Detail ?? completion.Label;
-                    // syntax here is value\:"helptext"
-                    lines.Add($"{SanitizeValue(insertText)}\\:\"{SanitizeHelp(documentation)}\"");
-                }
-                lines.Add("))");
-                return lines.ToArray();
-            }
-            else
-            {
-                // since none have help, we use the raw form
-                return [$"({string.Join(" ", staticCompletions.Select(c => SanitizeValue(c.InsertText ?? c.Label)))})"];
-            }
-        }
-    }
-
-    private static string ArgumentsHandler() => "_arguments \"${_arguments_options[@]}\" : \\";
+    /// <summary>
+    /// Starts an <c>_arguments</c> call with the flags chosen in <see cref="WriteFunctionPreamble"/>.
+    /// The <c>:</c> ends the <c>_arguments</c> flags, so a spec that starts with <c>-</c> is not read as a flag,
+    /// and the trailing backslash continues the call on the next line, where the specs follow.
+    /// </summary>
+    private const string ArgumentsHandler = "_arguments \"${_arguments_options[@]}\" : \\";
 
     private static string[] AppendCommandToPath(string[] path, Command command) =>
         path.Length == 0 ? [command.Name] : [.. path, command.Name];
