@@ -89,13 +89,17 @@ namespace System.CommandLine.Completions
             {
                 int positionValue = position!.Value;
 
-                int startIndex = positionValue > 0 ? rawInput!.LastIndexOf(' ', positionValue - 1) : -1;
-                startIndex = startIndex == -1 ? 0 : startIndex + 1;
-
-                int endIndex = rawInput!.IndexOf(' ', positionValue);
-                if (endIndex == -1)
+                var beforeCursor = rawInput.AsSpan(0, positionValue);
+                int startIndex = beforeCursor.Length;
+                while (startIndex > 0 && !char.IsWhiteSpace(beforeCursor[startIndex - 1]))
                 {
-                    endIndex = rawInput.Length;
+                    startIndex--;
+                }
+
+                int endIndex = positionValue;
+                while (endIndex < rawInput!.Length && !char.IsWhiteSpace(rawInput[endIndex]))
+                {
+                    endIndex++;
                 }
 
                 return rawInput.Substring(startIndex, endIndex - startIndex);
