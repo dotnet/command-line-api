@@ -197,6 +197,49 @@ namespace System.CommandLine.Tests
         }
 
         [Theory]
+        [InlineData(" ")]
+        [InlineData("\t")]
+        [InlineData("\r")]
+        [InlineData("\n")]
+        [InlineData("\r\n")]
+        [InlineData("\u00a0")]
+        public void WordToComplete_uses_the_parsers_whitespace_boundaries(string separator)
+        {
+            var command = new Command("the-command")
+            {
+                new Argument<string>("arg"),
+                new Option<bool>("--two")
+            };
+            var commandLine = $"the-command{separator}one{separator}--two";
+            var parseResult = command.Parse(commandLine);
+            parseResult.Errors.Should().BeEmpty();
+
+            var context = (TextCompletionContext)parseResult.GetCompletionContext();
+            var position = "the-command".Length + separator.Length + 1;
+
+            context.AtCursorPosition(position).WordToComplete.Should().Be("one");
+        }
+
+        [Theory]
+        [InlineData(" ")]
+        [InlineData("\t")]
+        [InlineData("\r")]
+        [InlineData("\n")]
+        [InlineData("\r\n")]
+        [InlineData("\u00a0")]
+        public void WordToComplete_is_empty_after_trailing_parser_whitespace(string separator)
+        {
+            var command = new Command("the-command")
+            {
+                new Argument<string>("arg")
+            };
+            var parseResult = command.Parse($"the-command{separator}one{separator}");
+            parseResult.Errors.Should().BeEmpty();
+
+            parseResult.GetCompletionContext().WordToComplete.Should().BeEmpty();
+        }
+
+        [Theory]
         [InlineData("the-command $one --two", "one")]
         [InlineData("the-command one$ --two", "one")]
         [InlineData("the-command on$e --two ", "one")]
