@@ -324,16 +324,43 @@ public class FishShellProvider : IShellProvider
             // Subcommand completions
             foreach (var sub in cmd.Subcommands.Where(c => !c.Hidden))
             {
-                WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                var subConflicts = cmd.OptionsConflictingWithSubcommand(sub).SelectMany(o => o.Names()).ToArray();
+                if (subConflicts.Length > 0)
+                {
+                    // leave the subcommand out when a conflicting option is already on the line
+                    writer.WriteLine($"if {NoneOnLine(subConflicts)}");
+                    writer.Indent++;
+                    WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                    writer.Indent--;
+                    writer.WriteLine("end");
+                }
+                else
+                {
+                    WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                }
             }
 
             // Option completions - emit all aliases so both -h and --help are completable
             foreach (var option in cmd.HierarchicalOptions().Where(o => !o.Hidden))
             {
                 var desc = SanitizeDescription(option.Description);
+                var conflicts = cmd.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+                if (conflicts.Length > 0)
+                {
+                    // leave the option out when a conflicting option is already on the line
+                    writer.WriteLine($"if {NoneOnLine(conflicts)}");
+                    writer.Indent++;
+                }
+
                 foreach (var name in option.Names())
                 {
                     WriteCandidate(writer, name, desc);
+                }
+
+                if (conflicts.Length > 0)
+                {
+                    writer.Indent--;
+                    writer.WriteLine("end");
                 }
             }
 
@@ -394,6 +421,11 @@ public class FishShellProvider : IShellProvider
     /// Escape a string for use in a fish single-quoted string.
     /// Fish single-quoted strings support \' and \\ as escape sequences.
     /// </summary>
+    // A fish condition that is true when none of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string NoneOnLine(string[] names)
+        => $"not string match -qr -- {FishEscape(HelpExtensions.OptionTokenRegex(names))} $tokens";
+
     internal static string FishEscape(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "''";

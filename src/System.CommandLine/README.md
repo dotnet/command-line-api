@@ -85,6 +85,169 @@ delayOption.Validators.Add(result =>
 rootCommand.Options.Add(delayOption);
 ```
 
+### Presence-only Flags
+
+Use `Flag` when an option must not consume a value:
+
+```csharp
+var verbose = new Flag("--verbose", "-v");
+var files = new Argument<string[]>("files");
+var command = new RootCommand { verbose, files };
+
+var result = command.Parse("--verbose true a.txt");
+bool enabled = result.GetValue(verbose); // true
+string[] paths = result.GetValue(files); // ["true", "a.txt"]
+```
+
+`Flag` derives from `Option<bool>` but enforces zero arity.
+It returns false when absent and true when present.
+Repeated flags, including `-vvv`, still return true.
+Attached values such as `--verbose=false`, `--verbose:true`, and `--verbose=` produce parse errors.
+Help shows no value placeholder, and the flag has no default boolean value completions.
+
+Assignments of nonzero arity, a custom parser, or a custom default factory throw `ArgumentException`, including through base references.
+Existing `Option<bool>` behavior is unchanged.
+Use `Option<bool>` when explicit boolean values are needed.
+Like `Option<bool>`, a flag defaults to false and satisfies `Required` when absent.
+Set `DefaultValue` to true for a default-on flag.
+
+A flag can also define aliases that set its value to false:
+
+```csharp
+var color = new Flag("--color")
+{
+    DefaultValue = true
+}.AddNegatedAlias();
+```
+
+`AddNegatedAlias()` generates `--no-color` from the primary name `--color`.
+It removes leading dashes and slashes from the primary name before adding `--no-`.
+Other aliases do not affect the generated name.
+Repeated calls do not add duplicate aliases.
+For other negative spellings, add them to `NegatedAliases` directly.
+
+The positive and negated names are aliases of one option and appear in one help row.
+The last spelling wins when the flag occurs more than once.
+The default value applies when neither spelling appears.
+Attached values remain invalid for either spelling.
+
+### Counting Flags
+
+Use `CountingFlag` to count option occurrences:
+
+```csharp
+var verbose = new CountingFlag("--verbose", "-v");
+var root = new RootCommand { verbose };
+int level = root.Parse("-vvv").GetValue(verbose); // 3
+```
+
+Each occurrence adds one, whether bundled, separate, or specified through an alias.
+An absent counting flag has a count of zero.
+Counting flags have zero arity and reject attached values.
+Following tokens remain available to positional arguments.
+
+Use `CountingFlag<T>` to convert the count with the existing scalar conversion rules:
+
+```csharp
+var verbose = new CountingFlag<Verbosity>("--verbose", "-v");
+var root = new RootCommand { verbose };
+Verbosity level = root.Parse("-vvv").GetValue(verbose); // Verbosity.Trace
+
+enum Verbosity { Normal, Detailed, Diagnostic, Trace }
+```
+
+Enum conversion uses the numeric value, not the member's position.
+Counts without a defined enum value produce a parse error, including zero when the flag is absent.
+Numeric overflow and other conversion failures also produce parse errors.
+Counting flags do not support custom parsers, custom default factories, or nonzero arity.
+
+### Constraints Between Options and Arguments
+
+Use constraints to declare relationships such as "these options cannot be used together" or "this option requires that option".
+The parser checks constraints, help shows them, and completions use them.
+
+```csharp
+var json = new Flag("--json");
+var yaml = new Flag("--yaml");
+var format = new Option<string>("--format");
+var output = new Option<FileInfo>("--output");
+var user = new Option<string>("--user");
+var password = new Option<string>("--password");
+var token = new Option<string>("--token");
+var export = new Command("export") { json, yaml, format, output, user, password, token };
+
+export.ExactlyOne(json, yaml);           // exactly one of --json or --yaml
+format.Requires(output).When("file");   // --format file requires --output
+user.RequiresAny(password, token);      // --user requires --password or --token
+```
+
+A constraint applies only when its owner is active:
+
+* A constraint on an option or argument applies when the user specifies that option or argument.
+* A constraint on a command applies when that command is in the parsed command chain.
+
+Available constraints:
+
+| Method | Owner | Meaning |
+|---|---|---|
+| `ConflictsWith(...)` | any symbol | None of the given symbols can be specified. A subcommand can conflict with a parent option. |
+| `Requires(...)` | any symbol | All of the given symbols must be specified. |
+| `RequiresAny(...)` | any symbol | At least one of the given symbols must be specified. |
+| `Exclusive()` | option or argument | Nothing else can be specified (like `--version`). |
+| `MutuallyExclusive(...)` | command | At most one of the given symbols can be specified. |
+| `ExactlyOne(...)` | command | Exactly one of the given symbols must be specified. |
+| `AtLeastOne(...)` | command | At least one of the given symbols must be specified. |
+| `AllOrNone(...)` | command | Specify all of the given symbols or none of them. |
+
+To put a group on an option, add it to the option's `Constraints` list.
+For example, `deploy.Constraints.Add(Constraint.ExactlyOne(prod, staging))` means "if `--deploy` is given, exactly one of `--prod` or `--staging` is required."
+
+A symbol counts as specified only when it appears on the command line.
+A default value does not count.
+A negated flag (`--no-color`) and a counting flag (`-v`) count.
+To react to a value, use `When(value)` or `When(predicate, display)`, for example `debug.Requires(logFile).When(c => c >= 2, "-vv")`.
+
+Each violated constraint produces one parse error, for example `--json cannot be used with --yaml.`
+Constraints are checked before `Command.Validators`, and the validators do not run when a constraint fails.
+Set `ErrorMessage` or `ErrorMessageFactory` on a constraint to replace the default message.
+Set `Hidden` to remove a constraint from help and completions.
+Call `RootCommand.ValidateConstraints()` in a unit test to find constraints that refer to symbols the owner cannot reach.
+
+#### Options that conflict with subcommands
+
+A subcommand and an option can conflict in either direction: `subcommand.ConflictsWith(option)` or `option.ConflictsWith(subcommand)`.
+The error is `The subcommand 'sub' cannot be used with '--all'.`
+
+To make all of a command's options conflict with all of its subcommands, set `OptionsConflictWithSubcommands`:
+
+```csharp
+rootCommand.OptionsConflictWithSubcommands = true;
+verboseOption.AllowWithSubcommands = true; // opt out for one option
+```
+
+* The rule applies to subcommands added later.
+* It applies to recursive options in any position, before or after the subcommand.
+* It applies only to options, not to arguments.
+* The help option, the version option, and directives are not affected.
+* For nested subcommands, the error names the direct subcommand of the command that has the setting.
+
+Help shows these conflicts on the option and subcommand rows.
+Subcommand help does not show a recursive option that conflicts with that subcommand.
+Completions do not offer a conflicting subcommand after the option, or a conflicting recursive option after the subcommand.
+
+Equivalent concepts in other parsers:
+
+| Concept | clap | cobra | argparse | System.CommandLine |
+|---|---|---|---|---|
+| Mutually exclusive | `conflicts_with`, `ArgGroup` | `MarkFlagsMutuallyExclusive` | `add_mutually_exclusive_group()` | `MutuallyExclusive` / `ConflictsWith` |
+| Exactly one | required `ArgGroup` | `MarkFlagsOneRequired` + `MarkFlagsMutuallyExclusive` | `add_mutually_exclusive_group(required=True)` | `ExactlyOne` |
+| At least one | required multiple `ArgGroup` | `MarkFlagsOneRequired` | none | `AtLeastOne` |
+| All or none | mutual `requires` | `MarkFlagsRequiredTogether` | none | `AllOrNone` |
+| Requires | `requires` | none | none | `Requires` / `RequiresAny` |
+| Conditional requirement | `requires_if`, `required_if_eq` | none | none | `Requires(...).When(value)` |
+| Alone | `exclusive(true)` | none | none | `Exclusive()` |
+| Conflicts with subcommands | `args_conflicts_with_subcommands` | none | none | `OptionsConflictWithSubcommands` / `subcommand.ConflictsWith(option)` |
+
 ### Subcommands
 
 Build complex CLI applications with nested commands:

@@ -244,6 +244,10 @@ namespace System.CommandLine.Parsing
             }
 
             optionResult.IdentifierTokenCount++;
+            if (option is Flag flag)
+            {
+                optionResult.FlagValue = flag.GetValueForAlias(CurrentToken.Value);
+            }
 
             Advance();
 
@@ -403,9 +407,11 @@ namespace System.CommandLine.Parsing
 
         private void ValidateAndAddDefaultResults()
         {
+            bool constraintsFailed = ConstraintEvaluator.Evaluate(_symbolResultTree, _innermostCommandResult);
+
             // Only the innermost command goes through complete validation,
             // for other commands only a subset of options is checked.
-            _innermostCommandResult.Validate(isInnermostCommand: true);
+            _innermostCommandResult.Validate(isInnermostCommand: true, runCommandValidators: !constraintsFailed);
 
             CommandResult? currentResult = _innermostCommandResult.Parent as CommandResult;
             while (currentResult is not null)

@@ -115,7 +115,21 @@ namespace System.CommandLine.Help
             Write(new HelpContext(this, command, writer));
         }
 
-        private string GetUsage(Command command)
+        private string GetUsage(Command command) => GetUsage(command, includeSuffixes: true);
+
+        private static string JoinColumnText(string? description, string? defaultValue, string? constraints)
+        {
+            string text = string.IsNullOrWhiteSpace(defaultValue) ? description ?? string.Empty : $"{description} {defaultValue}";
+
+            if (!string.IsNullOrWhiteSpace(constraints))
+            {
+                text = string.IsNullOrWhiteSpace(text) ? constraints! : $"{text.Trim()} {constraints}";
+            }
+
+            return text.Trim();
+        }
+
+        private string GetUsage(Command command, bool includeSuffixes)
         {
             return string.Join(" ", GetUsageParts().Where(x => !string.IsNullOrWhiteSpace(x)));
 
@@ -141,6 +155,11 @@ namespace System.CommandLine.Help
                     {
                         yield return FormatArgumentUsage(parentCommand.Arguments);
                     }
+                }
+
+                if (!includeSuffixes)
+                {
+                    yield break;
                 }
 
                 var hasCommandWithHelp = command.Subcommands.Any(x => !x.Hidden);
@@ -440,7 +459,11 @@ namespace System.CommandLine.Help
                     ? GetOptionOrCommandDefaultValue()
                     : string.Empty;
 
-                var secondColumnText = $"{symbolDescription} {defaultValueDescription}".Trim();
+                var constraintDescription = customizedSymbolDescription is null
+                    ? Default.GetConstraintDescription(symbol, context.Command)
+                    : string.Empty;
+
+                var secondColumnText = JoinColumnText(symbolDescription, defaultValueDescription, constraintDescription);
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }
@@ -459,7 +482,11 @@ namespace System.CommandLine.Help
                         ? $"[{GetArgumentDefaultValue(context.Command, argument, true, context)}]"
                         : "";
 
-                var secondColumnText = $"{argumentDescription} {defaultValueDescription}".Trim();
+                var constraintDescription = customization?.GetSecondColumn is null
+                    ? Default.GetConstraintDescription(argument, context.Command)
+                    : string.Empty;
+
+                var secondColumnText = JoinColumnText(argumentDescription, defaultValueDescription, constraintDescription);
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }

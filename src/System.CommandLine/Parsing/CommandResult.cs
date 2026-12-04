@@ -43,9 +43,9 @@ namespace System.CommandLine.Parsing
         internal override bool UseDefaultValueFor(ArgumentResult argumentResult)
             => argumentResult.Argument.HasDefaultValue && argumentResult.Tokens.Count == 0;
 
-        internal void Validate(bool isInnermostCommand)
+        internal void Validate(bool isInnermostCommand, bool runCommandValidators = true)
         {
-            if (isInnermostCommand)
+            if (isInnermostCommand && runCommandValidators)
             {
                 if (Command.HasValidators)
                 {

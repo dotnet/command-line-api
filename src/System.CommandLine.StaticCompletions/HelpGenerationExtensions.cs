@@ -84,32 +84,167 @@ public static class HelpExtensions
         else
         {
             // the parents could return the same logical option, so we need to dedupe them in order to not crowd the completion lists.
-            return myOptions.Concat(c.Parents.OfType<Command>().SelectMany(OptionsForParent)).DistinctBy(o => o.Name);
+            // recursive options that cannot be used with this command are left out.
+            var inherited = c.Parents.OfType<Command>()
+                .SelectMany(OptionsForParent)
+                .Where(pair => !IsUnavailableIn(pair.option, pair.owner, c))
+                .Select(pair => pair.option);
+            return myOptions.Concat(inherited).DistinctBy(o => o.Name);
         }
     }
 
-    private static IEnumerable<Option> OptionsForParent(Command c)
+    private static IEnumerable<(Command owner, Option option)> OptionsForParent(Command c)
     {
         foreach (var o in c.Options)
         {
             if (o.Recursive && !o.Hidden)
             {
-                yield return o;
+                yield return (c, o);
             }
         }
         foreach (var p in c.Parents.OfType<Command>())
         {
-            foreach (var o in OptionsForParent(p))
+            foreach (var pair in OptionsForParent(p))
             {
-                yield return o;
+                yield return pair;
             }
         }
     }
 
+    private static bool ConflictsWithSubcommands(Option option, Command owner)
+        => owner.OptionsConflictWithSubcommands && !option.AllowWithSubcommands && option is not System.CommandLine.Help.HelpOption and not VersionOption;
+
+    private static bool ConflictsUnconditionally(Symbol owner, Symbol member)
+        => owner.Constraints.Any(c => c.Kind == ConstraintKind.ConflictsWith && !c.Hidden && c.ConditionDisplay is null && c.Symbols.Contains(member));
+
+    // Whether the recursive option declared on owner cannot be used when command, a descendant of owner, is invoked.
+    private static bool IsUnavailableIn(Option option, Command owner, Command command)
+    {
+        if (ReferenceEquals(owner, command))
+        {
+            return false;
+        }
+
+        if (ConflictsWithSubcommands(option, owner))
+        {
+            return true;
+        }
+
+        for (Command? current = command; current is not null && !ReferenceEquals(current, owner); current = current.Parents.OfType<Command>().FirstOrDefault())
+        {
+            if (ConflictsUnconditionally(option, current) || ConflictsUnconditionally(current, option))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the visible options of <paramref name="command"/> that cannot be used together with its <paramref name="subcommand"/>,
+    /// because of a visible constraint that has no value condition or because <see cref="Command.OptionsConflictWithSubcommands"/> is set.
+    /// </summary>
+    internal static Option[] OptionsConflictingWithSubcommand(this Command command, Command subcommand)
+    {
+        return command.HierarchicalOptions()
+            .Where(o => ConflictsUnconditionally(o, subcommand)
+                || ConflictsUnconditionally(subcommand, o)
+                || (command.Options.Contains(o) && ConflictsWithSubcommands(o, command)))
+            .ToArray();
+    }
+
     public static bool IsUpperCaseSingleCharacterFlag(this string name) => name.Length == 2 && char.IsUpper(name[1]);
+
+    /// <summary>
+    /// Builds a regular expression that matches a command-line token naming one of <paramref name="names"/>,
+    /// either on its own (<c>--format</c>) or with an attached value (<c>--format=json</c>, <c>--format:json</c>).
+    /// </summary>
+    internal static string OptionTokenRegex(IEnumerable<string> names)
+        => "^(?:" + string.Join("|", names.Select(Text.RegularExpressions.Regex.Escape)) + ")(?:[=:].*)?$";
 
     public static bool IsLongAlias(this string name) => name.Length > 2 && name[0] == '-' && name[1] == '-';
     public static bool IsShortAlias(this string name) => name.Length == 2 && name[0] == '-' && char.IsAsciiLetter(name[1]);
 
     public static bool IsFlag(this Option option) => option.Arity.Equals(ArgumentArity.Zero);
+
+    /// <summary>
+    /// Gets the visible options of <paramref name="command"/> that cannot be used together with <paramref name="option"/>
+    /// because of a visible constraint that has no value condition.
+    /// </summary>
+    internal static Option[] ConflictingOptions(this Command command, Option option)
+    {
+        var visible = command.HierarchicalOptions().ToList();
+        var conflicts = new List<Option>();
+
+        foreach (var constraint in ApplicableConstraints(command, visible))
+        {
+            if (constraint.Hidden || constraint.ConditionDisplay is not null || constraint.Owner is not { } owner)
+            {
+                continue;
+            }
+
+            var members = constraint.Symbols;
+            switch (constraint.Kind)
+            {
+                case ConstraintKind.ConflictsWith when ReferenceEquals(owner, option):
+                    conflicts.AddRange(members.OfType<Option>());
+                    break;
+                case ConstraintKind.ConflictsWith when owner is Option ownerOption && members.Contains(option):
+                    conflicts.Add(ownerOption);
+                    break;
+                case ConstraintKind.MutuallyExclusive or ConstraintKind.ExactlyOne when owner is Command && members.Contains(option):
+                    conflicts.AddRange(members.OfType<Option>());
+                    break;
+                case ConstraintKind.Exclusive when ReferenceEquals(owner, option):
+                    conflicts.AddRange(visible);
+                    break;
+                case ConstraintKind.Exclusive when owner is Option ownerOption:
+                    conflicts.Add(ownerOption);
+                    break;
+            }
+        }
+
+        return conflicts.Where(o => !ReferenceEquals(o, option) && visible.Contains(o)).Distinct().ToArray();
+    }
+
+    private static IEnumerable<Constraint> ApplicableConstraints(Command command, List<Option> visibleOptions)
+    {
+        var seen = new HashSet<Constraint>();
+        var pending = new Queue<Command>();
+        var visited = new HashSet<Command>();
+        pending.Enqueue(command);
+        while (pending.Count > 0)
+        {
+            var current = pending.Dequeue();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+
+            foreach (var constraint in current.Constraints)
+            {
+                if (seen.Add(constraint))
+                {
+                    yield return constraint;
+                }
+            }
+
+            foreach (var parent in current.Parents.OfType<Command>())
+            {
+                pending.Enqueue(parent);
+            }
+        }
+
+        foreach (var option in visibleOptions)
+        {
+            foreach (var constraint in option.Constraints)
+            {
+                if (seen.Add(constraint))
+                {
+                    yield return constraint;
+                }
+            }
+        }
+    }
 }

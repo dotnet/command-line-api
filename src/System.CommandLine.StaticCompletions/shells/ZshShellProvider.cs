@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CodeDom.Compiler;
+using System.Text;
 using System.CommandLine.StaticCompletions.Resources;
 
 namespace System.CommandLine.StaticCompletions.Shells;
@@ -83,12 +84,14 @@ fi
         foreach (var option in command.HierarchicalOptions())
         {
             var multiplicity = option.Arity.MaximumNumberOfValues > 1 ? "*" : "";
+            var conflicts = command.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+            var exclusions = conflicts.Length > 0 ? $"({string.Join(' ', conflicts)})" : "";
             var helpText = SanitizeHelp(option.Description);
             if (option.IsFlag())
             {
                 foreach (var name in option.Names())
                 {
-                    writer.WriteLine($"'{multiplicity}{name}[{helpText}]' \\");
+                    writer.WriteLine($"'{exclusions}{multiplicity}{name}[{helpText}]' \\");
                 }
             }
             else
@@ -101,7 +104,7 @@ fi
                 var argumentValues = ZshValueExpression(option);
                 foreach (var name in option.Names())
                 {
-                    writer.Write($"'{multiplicity}{name}=[{helpText}]:{argumentName}");
+                    writer.Write($"'{exclusions}{multiplicity}{name}=[{helpText}]:{argumentName}");
                     WriteValueExpression(writer, argumentValues);
                 }
             }
@@ -249,11 +252,14 @@ fi
         writer.WriteLine($"_{unique_command_name}_commands() {{");
         writer.Indent++;
         writer.Write("local commands; ");
-        if (command.Subcommands.Where(s => !s.Hidden).Count() > 0)
+        var visibleSubcommands = command.Subcommands.Where(s => !s.Hidden).ToArray();
+        var subcommandConflicts = visibleSubcommands.ToDictionary(s => s, s => command.OptionsConflictingWithSubcommand(s).SelectMany(o => o.Names()).ToArray());
+        var unconditional = visibleSubcommands.Where(s => subcommandConflicts[s].Length == 0).ToArray();
+        if (unconditional.Length > 0)
         {
             writer.WriteLine("commands=(");
             writer.Indent++;
-            foreach (var subcommand in command.Subcommands.Where(s => !s.Hidden))
+            foreach (var subcommand in unconditional)
             {
                 writer.WriteLine($"'{subcommand.Name}:{SanitizeHelp(subcommand.Description)}' \\");
             }
@@ -263,6 +269,17 @@ fi
         else
         {
             writer.WriteLine("commands=()");
+        }
+        foreach (var subcommand in visibleSubcommands)
+        {
+            var conflicts = subcommandConflicts[subcommand];
+            if (conflicts.Length > 0)
+            {
+                // offer the subcommand only when no conflicting option is already on the line,
+                // on its own or with an attached value ('--name=value' or '--name:value')
+                var seen = string.Join(" || ", conflicts.Select(c => $"${{words[(I){ZshGlobEscape(c)}(|[=:]*)]}}"));
+                writer.WriteLine($"(( {seen} )) || commands+=('{subcommand.Name}:{SanitizeHelp(subcommand.Description)}')");
+            }
         }
         writer.WriteLine($"_describe -t commands '{string.Join(' ', pathToThisCommand)} commands' commands \"$@\"");
         writer.Indent--;
@@ -275,6 +292,21 @@ fi
             var pathToSubcommand = AppendCommandToPath(pathToThisCommand, subcommand);
             GenerateSubcommandHandlers(pathToSubcommand, subcommand, writer);
         }
+    }
+
+    // Escapes zsh glob characters so that an option name matches itself literally inside a subscript pattern.
+    private static string ZshGlobEscape(string s)
+    {
+        var builder = new StringBuilder(s.Length);
+        foreach (var ch in s)
+        {
+            if ("\\?*[]()|<>~^#'\"$`".IndexOf(ch) >= 0)
+            {
+                builder.Append('\\');
+            }
+            builder.Append(ch);
+        }
+        return builder.ToString();
     }
 
     private static string SanitizeHelp(string? s) =>

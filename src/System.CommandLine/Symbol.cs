@@ -54,6 +54,46 @@ namespace System.CommandLine
         /// </summary>
         public bool Hidden { get; set; }
 
+        private ConstraintCollection? _constraints;
+
+        /// <summary>
+        /// Gets the constraints owned by this symbol.
+        /// </summary>
+        /// <remarks>
+        /// A constraint is checked only when its owner is active. An option or argument is active when the user specifies it.
+        /// A command is active when it is part of the parsed command chain.
+        /// </remarks>
+        public IList<Constraint> Constraints => _constraints ??= new(this);
+
+        internal bool HasConstraints => _constraints is { Count: > 0 };
+
+        /// <summary>
+        /// Adds a constraint stating that none of <paramref name="symbols"/> can be used together with this symbol.
+        /// </summary>
+        /// <param name="symbols">The options, arguments, or commands that conflict with this symbol.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint ConflictsWith(params Symbol[] symbols) => AddConstraint(Constraint.ConflictsWith(symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that all of <paramref name="symbols"/> are required when this symbol is active.
+        /// </summary>
+        /// <param name="symbols">The options or arguments that are required.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint Requires(params Symbol[] symbols) => AddConstraint(Constraint.Requires(symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that at least one of <paramref name="symbols"/> is required when this symbol is active.
+        /// </summary>
+        /// <param name="symbols">The options or arguments of which at least one is required.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint RequiresAny(params Symbol[] symbols) => AddConstraint(Constraint.RequiresAny(symbols));
+
+        private protected TConstraint AddConstraint<TConstraint>(TConstraint constraint) where TConstraint : Constraint
+        {
+            Constraints.Add(constraint);
+            return constraint;
+        }
+
         /// <summary>
         /// Gets the parent symbols.
         /// </summary>
