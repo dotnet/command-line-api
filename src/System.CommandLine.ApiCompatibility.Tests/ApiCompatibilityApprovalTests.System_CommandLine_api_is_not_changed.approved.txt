@@ -73,6 +73,11 @@
   public class EnvironmentVariablesDirective : Directive
     .ctor()
     public System.CommandLine.Invocation.CommandLineAction Action { get; set; }
+  public class Flag : Option<System.Boolean>
+    .ctor(System.String name, System.String[] aliases)
+    public ArgumentArity Arity { get; set; }
+    public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> CustomParser { get; set; }
+    public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> DefaultValueFactory { get; set; }
   public class InvocationConfiguration
     .ctor()
     public System.Boolean EnableDefaultExceptionHandler { get; set; }

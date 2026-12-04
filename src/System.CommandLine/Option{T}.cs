@@ -29,14 +29,14 @@ namespace System.CommandLine
         }
 
         /// <inheritdoc cref="Argument{T}.DefaultValueFactory" />
-        public Func<ArgumentResult, T>? DefaultValueFactory
+        public virtual Func<ArgumentResult, T>? DefaultValueFactory
         {
             get => _argument.DefaultValueFactory;
             set => _argument.DefaultValueFactory = value;
         }
 
         /// <inheritdoc cref="Argument{T}.CustomParser" />
-        public Func<ArgumentResult, T?>? CustomParser
+        public virtual Func<ArgumentResult, T?>? CustomParser
         {
             get => _argument.CustomParser;
             set => _argument.CustomParser = value;

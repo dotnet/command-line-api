@@ -66,7 +66,7 @@ namespace System.CommandLine
         /// <summary>
         /// Gets or sets the arity of the option.
         /// </summary>
-        public ArgumentArity Arity
+        public virtual ArgumentArity Arity
         {
             get => Argument.Arity;
             set => Argument.Arity = value;

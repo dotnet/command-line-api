@@ -85,6 +85,32 @@ delayOption.Validators.Add(result =>
 rootCommand.Options.Add(delayOption);
 ```
 
+### Presence-only Flags
+
+Use `Flag` when an option must not consume a value:
+
+```csharp
+var verbose = new Flag("--verbose", "-v");
+var files = new Argument<string[]>("files");
+var command = new RootCommand { verbose, files };
+
+var result = command.Parse("--verbose true a.txt");
+bool enabled = result.GetValue(verbose); // true
+string[] paths = result.GetValue(files); // ["true", "a.txt"]
+```
+
+`Flag` derives from `Option<bool>` but enforces zero arity.
+It returns false when absent and true when present.
+Repeated flags, including `-vvv`, still return true.
+Attached values such as `--verbose=false`, `--verbose:true`, and `--verbose=` produce parse errors.
+Help shows no value placeholder, and the flag has no default boolean value completions.
+
+Assignments of nonzero arity, a custom parser, or a custom default factory throw `ArgumentException`, including through base references.
+Existing `Option<bool>` behavior is unchanged.
+Use `Option<bool>` when explicit boolean values are needed.
+Like `Option<bool>`, a flag has a default false value that satisfies `Required` even when the flag is absent.
+Negation aliases and counting flags are not included in this prototype.
+
 ### Subcommands
 
 Build complex CLI applications with nested commands:
