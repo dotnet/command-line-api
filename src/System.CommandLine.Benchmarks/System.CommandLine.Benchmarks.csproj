@@ -7,7 +7,6 @@
 
   <ItemGroup>
     <Compile Remove="Input\Sample1.Main.cs" />
-    <Compile Remove="SingleValueOptions\**\*.cs" />
     <None Include="Input\Sample1.Main.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
