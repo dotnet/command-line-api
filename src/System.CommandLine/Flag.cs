@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections;
+using System.Collections.Generic;
 using System.CommandLine.Parsing;
 
 namespace System.CommandLine
@@ -14,6 +16,10 @@ namespace System.CommandLine
     /// </remarks>
     public sealed class Flag : Option<bool>
     {
+        private readonly NegatedAliasCollection _negatedAliases;
+        private readonly Func<ArgumentResult, bool> _defaultValueFactory;
+        private bool _defaultValue;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="Flag"/> class.
         /// </summary>
@@ -21,9 +27,28 @@ namespace System.CommandLine
         /// <param name="aliases">Optional aliases for the flag.</param>
         public Flag(string name, params string[] aliases) : base(name, aliases)
         {
+            _negatedAliases = new(this);
+            _defaultValueFactory = _ => _defaultValue;
             base.Arity = ArgumentArity.Zero;
+            base.DefaultValueFactory = _defaultValueFactory;
             CompletionSources.Clear();
         }
+
+        /// <summary>
+        /// Gets the aliases that specify <see langword="false"/> for this flag.
+        /// </summary>
+        public ICollection<string> NegatedAliases => _negatedAliases;
+
+        /// <summary>
+        /// Gets or sets the value used when neither the flag nor a negated alias is specified.
+        /// </summary>
+        public bool DefaultValue
+        {
+            get => _defaultValue;
+            set => _defaultValue = value;
+        }
+
+        internal bool GetValueForAlias(string alias) => !_negatedAliases.Contains(alias);
 
         /// <summary>
         /// Gets or sets the arity, which must be zero.
@@ -44,7 +69,7 @@ namespace System.CommandLine
         }
 
         /// <summary>
-        /// Gets the default factory, which returns false. Only a null assignment is accepted to restore the default.
+        /// Gets the default factory. Only a null assignment is accepted to restore the configured <see cref="DefaultValue"/>.
         /// </summary>
         /// <exception cref="ArgumentException">A non-null factory is assigned.</exception>
         public override Func<ArgumentResult, bool>? DefaultValueFactory
@@ -57,7 +82,7 @@ namespace System.CommandLine
                     throw new ArgumentException("A flag cannot have a custom default value factory.", nameof(value));
                 }
 
-                base.DefaultValueFactory = null;
+                base.DefaultValueFactory = _defaultValueFactory;
             }
         }
 
@@ -77,6 +102,65 @@ namespace System.CommandLine
 
                 base.CustomParser = null;
             }
+        }
+
+        private sealed class NegatedAliasCollection : ICollection<string>
+        {
+            private readonly Flag _flag;
+            private readonly HashSet<string> _aliases = new(StringComparer.Ordinal);
+
+            internal NegatedAliasCollection(Flag flag) => _flag = flag;
+
+            public int Count => _aliases.Count;
+
+            public bool IsReadOnly => false;
+
+            public void Add(string item)
+            {
+                Symbol.ThrowIfEmptyOrWithWhitespaces(item, nameof(item));
+
+                if (_aliases.Contains(item))
+                {
+                    return;
+                }
+
+                if (item == _flag.Name || _flag.Aliases.Contains(item))
+                {
+                    throw new ArgumentException($"Alias '{item}' is already used by this flag.", nameof(item));
+                }
+
+                _aliases.Add(item);
+                _flag.Aliases.Add(item);
+            }
+
+            public void Clear()
+            {
+                foreach (string alias in _aliases)
+                {
+                    _flag.Aliases.Remove(alias);
+                }
+
+                _aliases.Clear();
+            }
+
+            public bool Contains(string item) => _aliases.Contains(item);
+
+            public void CopyTo(string[] array, int arrayIndex) => _aliases.CopyTo(array, arrayIndex);
+
+            public bool Remove(string item)
+            {
+                if (_aliases.Remove(item))
+                {
+                    _flag.Aliases.Remove(item);
+                    return true;
+                }
+
+                return false;
+            }
+
+            public IEnumerator<string> GetEnumerator() => _aliases.GetEnumerator();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 }

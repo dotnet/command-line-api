@@ -108,8 +108,24 @@ Help shows no value placeholder, and the flag has no default boolean value compl
 Assignments of nonzero arity, a custom parser, or a custom default factory throw `ArgumentException`, including through base references.
 Existing `Option<bool>` behavior is unchanged.
 Use `Option<bool>` when explicit boolean values are needed.
-Like `Option<bool>`, a flag has a default false value that satisfies `Required` even when the flag is absent.
-Negation aliases and counting flags are not included in this prototype.
+Like `Option<bool>`, a flag defaults to false and satisfies `Required` when absent.
+Set `DefaultValue` to true for a default-on flag.
+
+A flag can also define aliases that set its value to false:
+
+```csharp
+var color = new Flag("--color")
+{
+    NegatedAliases = { "--no-color" },
+    DefaultValue = true
+};
+```
+
+The positive and negated names are aliases of one option and appear in one help row.
+The last spelling wins when the flag occurs more than once.
+The default value applies when neither spelling appears.
+Attached values remain invalid for either spelling.
+Counting flags are not included.
 
 ### Subcommands
 

@@ -195,6 +195,96 @@ public class FlagTests
         root.Parse("--verbose").Errors.Should().BeEmpty();
     }
 
+    [Fact]
+    public void Negated_alias_is_the_same_logical_option_and_sets_false()
+    {
+        var color = new Flag("--color") { NegatedAliases = { "--no-color" } };
+        var root = new RootCommand { color };
+
+        var positive = root.Parse("--color");
+        var negative = root.Parse("--no-color");
+
+        positive.Errors.Should().BeEmpty();
+        negative.Errors.Should().BeEmpty();
+        positive.GetValue(color).Should().BeTrue();
+        negative.GetValue(color).Should().BeFalse();
+        negative.GetValue<bool>("--color").Should().BeFalse();
+        negative.GetResult(color).IdentifierToken.Value.Should().Be("--no-color");
+        root.Options.OfType<Flag>().Should().ContainSingle().Which.Should().BeSameAs(color);
+    }
+
+    [Theory]
+    [InlineData("--color --no-color", false)]
+    [InlineData("--no-color --color", true)]
+    [InlineData("--color --no-color --color", true)]
+    public void Last_positive_or_negative_occurrence_wins(string commandLine, bool expected)
+    {
+        var color = new Flag("--color") { NegatedAliases = { "--no-color" } };
+        var result = new RootCommand { color }.Parse(commandLine);
+
+        result.Errors.Should().BeEmpty();
+        result.GetValue(color).Should().Be(expected);
+        result.GetResult(color).IdentifierTokenCount.Should().Be(commandLine.Split(' ').Length);
+    }
+
+    [Theory]
+    [InlineData(false, "", false)]
+    [InlineData(true, "", true)]
+    [InlineData(true, "--color", true)]
+    [InlineData(true, "--no-color", false)]
+    [InlineData(false, "--no-color --color", true)]
+    public void Configured_default_is_used_when_no_alias_sets_a_value(bool defaultValue, string commandLine, bool expected)
+    {
+        var color = new Flag("--color") { DefaultValue = defaultValue, NegatedAliases = { "--no-color" } };
+        var result = new RootCommand { color }.Parse(commandLine);
+
+        result.Errors.Should().BeEmpty();
+        result.GetValue(color).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Negated_alias_is_shown_with_positive_alias_and_suggested_in_completions()
+    {
+        var color = new Flag("--color") { NegatedAliases = { "--no-color" } };
+        var root = new RootCommand { color };
+        var output = new StringWriter();
+
+        root.Parse("--help").Invoke(new() { Output = output });
+
+        output.ToString().Should().Contain("--color, --no-color");
+        root.Parse("--no-").GetCompletions().Select(item => item.Label)
+            .Should().Contain("--no-color");
+    }
+
+    [Fact]
+    public void Negated_alias_rejects_attached_values()
+    {
+        var color = new Flag("--color") { NegatedAliases = { "--no-color" } };
+        var result = new RootCommand { color }.Parse("--no-color=false");
+
+        result.Errors.Should().ContainSingle();
+        result.GetValue(color).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Negated_aliases_cannot_duplicate_positive_names()
+    {
+        var color = new Flag("--color", "-c");
+
+        Action addName = () => color.NegatedAliases.Add("--color");
+        Action addAlias = () => color.NegatedAliases.Add("-c");
+        Action addDuplicate = () =>
+        {
+            color.NegatedAliases.Add("--no-color");
+            color.NegatedAliases.Add("--no-color");
+        };
+
+        addName.Should().Throw<ArgumentException>();
+        addAlias.Should().Throw<ArgumentException>();
+        addDuplicate.Should().NotThrow();
+        color.NegatedAliases.Should().ContainSingle().Which.Should().Be("--no-color");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("value")]

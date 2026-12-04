@@ -77,7 +77,9 @@
     .ctor(System.String name, System.String[] aliases)
     public ArgumentArity Arity { get; set; }
     public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> CustomParser { get; set; }
+    public System.Boolean DefaultValue { get; set; }
     public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> DefaultValueFactory { get; set; }
+    public System.Collections.Generic.ICollection<System.String> NegatedAliases { get; }
   public class InvocationConfiguration
     .ctor()
     public System.Boolean EnableDefaultExceptionHandler { get; set; }

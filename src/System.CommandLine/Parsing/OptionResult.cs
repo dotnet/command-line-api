@@ -44,6 +44,8 @@ namespace System.CommandLine.Parsing
         /// </summary>
         public int IdentifierTokenCount { get; internal set; }
 
+        internal bool? FlagValue { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => $"{nameof(OptionResult)}: {IdentifierToken?.Value ?? Option.Name} {string.Join(" ", Tokens.Select(t => t.Value))}";
 
@@ -51,8 +53,15 @@ namespace System.CommandLine.Parsing
         /// Gets the parsed value or the default value for <see cref="Option"/>.
         /// </summary>
         /// <returns>The parsed value or the default value for <see cref="Option"/></returns>
-        public T GetValueOrDefault<T>() =>
-            GetResult(Option.Argument)!.GetValueOrDefault<T>();
+        public T GetValueOrDefault<T>()
+        {
+            if (Option is Flag && typeof(T) == typeof(bool) && FlagValue is bool flagValue)
+            {
+                return (T)(object)flagValue;
+            }
+
+            return GetResult(Option.Argument)!.GetValueOrDefault<T>();
+        }
 
         internal bool IsArgumentLimitReached
             => Option.Argument.Arity.MaximumNumberOfValues == (Implicit ? Tokens.Count - 1 : Tokens.Count);
