@@ -20,16 +20,16 @@ namespace System.CommandLine.Benchmarks
 #pragma warning restore CA1801 // Review unused parameters
 #pragma warning disable CA1062 // Validate arguments of public methods
             => DefaultConfig.Instance
-                .AddJob(Job.Default
+                .With(Job.Default
                     .WithWarmupCount(1)
                     .WithIterationTime(TimeInterval.FromMilliseconds(250))
                     .WithMinIterationCount(15)
                     .WithMaxIterationCount(20)
                     .AsDefault())
                 .WithArtifactsPath(artifactsPath.FullName)
-                .AddDiagnoser(MemoryDiagnoser.Default)
-                .AddExporter(JsonExporter.Full)
-                .AddColumn(StatisticColumn.Median, StatisticColumn.Min, StatisticColumn.Max)
+                .With(MemoryDiagnoser.Default)
+                .With(JsonExporter.Full)
+                .With(StatisticColumn.Median, StatisticColumn.Min, StatisticColumn.Max)
                 .WithSummaryStyle(SummaryStyle.Default.WithSizeUnit(SizeUnit.B));
 #pragma warning restore CA1062 // Validate arguments of public methods
     }

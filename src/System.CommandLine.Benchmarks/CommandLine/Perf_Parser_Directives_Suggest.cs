@@ -13,28 +13,26 @@ namespace System.CommandLine.Benchmarks.CommandLine
     [BenchmarkCategory(Categories.CommandLine)]
     public class Perf_Parser_Directives_Suggest
     {
-        private RootCommand _rootCommand;
-        private InvocationConfiguration _invocationConfiguration;
+        private CliConfiguration _configuration;
 
         [GlobalSetup]
         public void Setup()
         {
-            Option<string> fruitOption = new("--fruit");
+            CliOption<string> fruitOption = new("--fruit");
             fruitOption.CompletionSources.Add("apple", "banana", "cherry");
 
-            Option<string> vegetableOption = new("--vegetable");
+            CliOption<string> vegetableOption = new("--vegetable");
             vegetableOption.CompletionSources.Add("asparagus", "broccoli", "carrot");
 
-            var eatCommand = new Command("eat")
+            var eatCommand = new CliCommand("eat")
             {
                 fruitOption,
                 vegetableOption
             };
 
-            // RootCommand registers SuggestDirective by default.
-            _rootCommand = new RootCommand { eatCommand };
-            _invocationConfiguration = new InvocationConfiguration
+            _configuration = new CliConfiguration(eatCommand)
             {
+                Directives = { new SuggestDirective() },
                 Output = System.IO.TextWriter.Null
             };
         }
@@ -47,7 +45,7 @@ namespace System.CommandLine.Benchmarks.CommandLine
 
         [Benchmark]
         public Task InvokeSuggest()
-            => _rootCommand.Parse(TestCmdArgs).InvokeAsync(_invocationConfiguration);
+            => _configuration.InvokeAsync(TestCmdArgs);
 
     }
 }

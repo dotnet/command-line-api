@@ -16,17 +16,17 @@ namespace System.CommandLine.Benchmarks.CommandLine
         public Task<int> DefaultsAsync() => BuildCommand().Parse(Args).InvokeAsync();
 
         [Benchmark]
-        public int MinimalSync() => BuildMinimalCommand().Parse(Args).Invoke(BuildMinimalConfig());
+        public int MinimalSync() => BuildMinimalConfig(BuildCommand()).Invoke(Args);
 
         [Benchmark]
-        public Task<int> MinimalAsync() => BuildMinimalCommand().Parse(Args).InvokeAsync(BuildMinimalConfig());
+        public Task<int> MinimalAsync() => BuildMinimalConfig(BuildCommand()).InvokeAsync(Args);
 
-        private static RootCommand BuildCommand()
+        private static CliRootCommand BuildCommand()
         {
-            Option<bool> boolOption = new("--bool", "-b") { Description = "Bool option" };
-            Option<string> stringOption = new("--string", "-s") { Description = "String option" };
+            CliOption<bool> boolOption = new("--bool", "-b") { Description = "Bool option" };
+            CliOption<string> stringOption = new("--string", "-s") { Description = "String option" };
 
-            RootCommand command = new()
+            CliRootCommand command = new()
             {
                 boolOption,
                 stringOption
@@ -41,17 +41,13 @@ namespace System.CommandLine.Benchmarks.CommandLine
             return command;
         }
 
-        private static RootCommand BuildMinimalCommand()
+        private static CliConfiguration BuildMinimalConfig(CliCommand command)
         {
-            RootCommand command = BuildCommand();
-            command.Directives.Clear();
-            return command;
+            CliConfiguration config = new(command);
+            config.Directives.Clear();
+            config.EnableDefaultExceptionHandler = false;
+            config.ProcessTerminationTimeout = null;
+            return config;
         }
-
-        private static InvocationConfiguration BuildMinimalConfig() => new()
-        {
-            EnableDefaultExceptionHandler = false,
-            ProcessTerminationTimeout = null
-        };
     }
 }

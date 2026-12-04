@@ -15,15 +15,13 @@ namespace System.CommandLine.Benchmarks.CommandLine
     [BenchmarkCategory(Categories.CommandLine)]
     public class Perf_Parser_TypoCorrection
     {
-        private readonly RootCommand _rootCommand;
-        private readonly InvocationConfiguration _invocationConfiguration;
+        private readonly CliConfiguration _configuration;
 
         public Perf_Parser_TypoCorrection()
         {
-            var option = new Option<bool>("--0123456789");
+            var option = new CliOption<bool>("--0123456789");
 
-            _rootCommand = new RootCommand { option };
-            _invocationConfiguration = new InvocationConfiguration
+            _configuration = new CliConfiguration(new CliRootCommand { option })
             {
                 Output = System.IO.TextWriter.Null
             };
@@ -50,11 +48,11 @@ namespace System.CommandLine.Benchmarks.CommandLine
                     "--1023546798",
                     "--1032546798"
                 }
-                .Select(opt => new BdnParam<ParseResult>(_rootCommand.Parse(opt), opt));
+                .Select(opt => new BdnParam<ParseResult>(_configuration.Parse(opt), opt));
 
         [Benchmark]
         [ArgumentsSource(nameof(GenerateTestParseResults))]
         public Task TypoCorrection(BdnParam<ParseResult> parseResult)
-            => parseResult.Value.InvokeAsync(_invocationConfiguration);
+            => parseResult.Value.InvokeAsync();
     }
 }
