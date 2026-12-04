@@ -40,6 +40,24 @@ namespace System.CommandLine
         public ICollection<string> NegatedAliases => _negatedAliases;
 
         /// <summary>
+        /// Adds a negated alias using <c>--no-</c> followed by <see cref="Symbol.Name"/> without leading dashes or slashes.
+        /// </summary>
+        /// <returns>This flag.</returns>
+        /// <exception cref="InvalidOperationException">The name contains only dashes or slashes.</exception>
+        /// <exception cref="ArgumentException">The generated alias is already a positive alias.</exception>
+        public Flag AddNegatedAlias()
+        {
+            string name = Name.TrimStart('-', '/');
+            if (name.Length == 0)
+            {
+                throw new InvalidOperationException("A flag name must contain more than a prefix to generate a negated alias.");
+            }
+
+            NegatedAliases.Add($"--no-{name}");
+            return this;
+        }
+
+        /// <summary>
         /// Gets or sets the value used when neither the flag nor a negated alias is specified.
         /// </summary>
         public bool DefaultValue

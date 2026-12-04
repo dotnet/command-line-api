@@ -87,6 +87,7 @@
     public System.Boolean DefaultValue { get; set; }
     public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> DefaultValueFactory { get; set; }
     public System.Collections.Generic.ICollection<System.String> NegatedAliases { get; }
+    public Flag AddNegatedAlias()
   public class InvocationConfiguration
     .ctor()
     public System.Boolean EnableDefaultExceptionHandler { get; set; }

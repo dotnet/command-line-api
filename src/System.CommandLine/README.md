@@ -116,10 +116,15 @@ A flag can also define aliases that set its value to false:
 ```csharp
 var color = new Flag("--color")
 {
-    NegatedAliases = { "--no-color" },
     DefaultValue = true
-};
+}.AddNegatedAlias();
 ```
+
+`AddNegatedAlias()` generates `--no-color` from the primary name `--color`.
+It removes leading dashes and slashes from the primary name before adding `--no-`.
+Other aliases do not affect the generated name.
+Repeated calls do not add duplicate aliases.
+For other negative spellings, add them to `NegatedAliases` directly.
 
 The positive and negated names are aliases of one option and appear in one help row.
 The last spelling wins when the flag occurs more than once.

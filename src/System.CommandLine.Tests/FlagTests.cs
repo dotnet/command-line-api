@@ -245,7 +245,7 @@ public class FlagTests
     [Fact]
     public void Negated_alias_is_shown_with_positive_alias_and_suggested_in_completions()
     {
-        var color = new Flag("--color") { NegatedAliases = { "--no-color" } };
+        var color = new Flag("--color").AddNegatedAlias();
         var root = new RootCommand { color };
         var output = new StringWriter();
 
@@ -254,6 +254,64 @@ public class FlagTests
         output.ToString().Should().Contain("--color, --no-color");
         root.Parse("--no-").GetCompletions().Select(item => item.Label)
             .Should().Contain("--no-color");
+    }
+
+    [Theory]
+    [InlineData("--color", "--no-color")]
+    [InlineData("-c", "--no-c")]
+    [InlineData("/color", "--no-color")]
+    [InlineData("color", "--no-color")]
+    public void Generated_negated_alias_uses_the_primary_name_without_its_prefix(string name, string alias)
+    {
+        var flag = new Flag(name);
+
+        var configured = flag.AddNegatedAlias();
+        var result = new RootCommand { flag }.Parse(alias);
+
+        configured.Should().BeSameAs(flag);
+        flag.NegatedAliases.Should().ContainSingle().Which.Should().Be(alias);
+        result.Errors.Should().BeEmpty();
+        result.GetValue(flag).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Adding_the_generated_alias_is_idempotent_and_preserves_other_aliases()
+    {
+        var flag = new Flag("--color", "-c") { NegatedAliases = { "--without-color" } };
+
+        flag.AddNegatedAlias().AddNegatedAlias();
+
+        flag.NegatedAliases.Should().BeEquivalentTo("--without-color", "--no-color");
+        var root = new RootCommand { flag };
+        var result = root.Parse("-c");
+        result.Errors.Should().BeEmpty();
+        result.GetValue(flag).Should().BeTrue();
+        root.Parse("--without-color").GetValue(flag).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Generated_negated_alias_cannot_reinterpret_an_existing_positive_alias()
+    {
+        var flag = new Flag("--color", "--no-color");
+        Action configure = () => flag.AddNegatedAlias();
+
+        configure.Should().Throw<ArgumentException>();
+        flag.NegatedAliases.Should().BeEmpty();
+        var result = new RootCommand { flag }.Parse("--no-color");
+        result.Errors.Should().BeEmpty();
+        result.GetValue(flag).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("--")]
+    [InlineData("/")]
+    public void Generating_a_negated_alias_requires_a_name_beyond_the_prefix(string name)
+    {
+        var flag = new Flag(name);
+        Action configure = () => flag.AddNegatedAlias();
+
+        configure.Should().Throw<InvalidOperationException>();
+        flag.NegatedAliases.Should().BeEmpty();
     }
 
     [Fact]
