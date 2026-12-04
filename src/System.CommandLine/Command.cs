@@ -117,6 +117,16 @@ namespace System.CommandLine
         public Constraint AllOrNone(params Symbol[] symbols) => AddConstraint(Constraint.AllOrNone(symbols));
 
         /// <summary>
+        /// Gets or sets a value indicating whether this command's own options cannot be used together with any of its subcommands.
+        /// </summary>
+        /// <remarks>
+        /// When <see langword="true"/>, using any option from <see cref="Options"/> and then invoking a subcommand, including one that is added later, is an error.
+        /// This also applies to recursive options, whether they appear before or after the subcommand.
+        /// The help and version options, and options where <see cref="Option.AllowWithSubcommands"/> is <see langword="true"/>, are exempt.
+        /// </remarks>
+        public bool OptionsConflictWithSubcommands { get; set; }
+
+        /// <summary>
         /// Gets the unique set of strings that can be used on the command line to specify the command.
         /// </summary>
         /// <remarks>The collection does not contain the <see cref="Symbol.Name"/> of the Command.</remarks>

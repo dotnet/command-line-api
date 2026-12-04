@@ -219,7 +219,7 @@ internal partial class HelpBuilder
         /// Gets sentences that describe every visible constraint that involves <paramref name="symbol"/>,
         /// for example <c>Cannot be used with --yaml.</c> The default rows add this text after the description.
         /// </summary>
-        /// <param name="symbol">The option or argument being described.</param>
+        /// <param name="symbol">The option, argument, or subcommand being described.</param>
         /// <param name="command">The command for which help is written.</param>
         public static string GetConstraintDescription(Symbol symbol, Command command)
             => ConstraintHelp.GetDescription(
@@ -284,7 +284,8 @@ internal partial class HelpBuilder
                                 foreach (var option in parentCommand.Options)
                                 {
                                     // global help aliases may be duplicated, we just ignore them
-                                    if (option is { Recursive: true, Hidden: false })
+                                    if (option is { Recursive: true, Hidden: false } &&
+                                        !ConstraintHelp.IsUnavailableIn(option, parentCommand, ctx.Command))
                                     {
                                         if (option is not HelpOption || !addedHelpOption)
                                         {

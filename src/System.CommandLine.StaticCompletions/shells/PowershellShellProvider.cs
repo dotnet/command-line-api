@@ -205,9 +205,19 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             }
             var longName = subcommand.Name;
             var description = SanitizeHelpDescription(subcommand);
-            foreach (var subcommandName in subcommand.Names())
+            var subcommandCompletions = subcommand.Names().Select(subcommandName => ParameterValueResult(subcommandName, longName, description)).ToArray();
+            var conflicts = command.OptionsConflictingWithSubcommand(subcommand).SelectMany(o => o.Names()).ToArray();
+            if (conflicts.Length == 0)
             {
-                completions.Add(ParameterValueResult(subcommandName, longName, description));
+                completions.AddRange(subcommandCompletions);
+            }
+            else
+            {
+                // offer the subcommand only when no conflicting option is already on the line
+                var names = string.Join(", ", conflicts.Select(c => $"'{c}'"));
+                completions.Add($"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cin @({names}) }})) {{");
+                completions.AddRange(subcommandCompletions.Select(c => "    " + c));
+                completions.Add("}");
             }
         }
 

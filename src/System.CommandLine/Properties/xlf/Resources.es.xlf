@@ -87,6 +87,16 @@
         <target state="new">{0} is required when {1} is {2}.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConstraintSubcommandConflictsWhen">
+        <source>The subcommand {0} cannot be used when {1} is {2}.</source>
+        <target state="new">The subcommand {0} cannot be used when {1} is {2}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintSubcommandConflictsWith">
+        <source>The subcommand {0} cannot be used with {1}.</source>
+        <target state="new">The subcommand {0} cannot be used with {1}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DirectoryDoesNotExist">
         <source>Directory does not exist: '{0}'.</source>
         <target state="translated">El directorio no existe: '{0}'.</target>
@@ -155,6 +165,11 @@
       <trans-unit id="HelpConstraintConflictsWith">
         <source>Cannot be used with {0}.</source>
         <target state="new">Cannot be used with {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintConflictsWithSubcommands">
+        <source>Cannot be used with a subcommand.</source>
+        <target state="new">Cannot be used with a subcommand.</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpConstraintConflictsWithWhen">

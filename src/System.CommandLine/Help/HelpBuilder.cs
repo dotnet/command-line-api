@@ -459,7 +459,7 @@ namespace System.CommandLine.Help
                     ? GetOptionOrCommandDefaultValue()
                     : string.Empty;
 
-                var constraintDescription = customizedSymbolDescription is null && symbol is Option
+                var constraintDescription = customizedSymbolDescription is null
                     ? Default.GetConstraintDescription(symbol, context.Command)
                     : string.Empty;
 

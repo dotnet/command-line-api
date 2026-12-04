@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -233,6 +233,14 @@
   </data>
   <data name="ConstraintConflictsWhen" xml:space="preserve">
     <value>{0} cannot be used when {1} is {2}.</value>
+  </data>  <data name="ConstraintSubcommandConflictsWith" xml:space="preserve">
+    <value>The subcommand {0} cannot be used with {1}.</value>
+  </data>
+  <data name="ConstraintSubcommandConflictsWhen" xml:space="preserve">
+    <value>The subcommand {0} cannot be used when {1} is {2}.</value>
+  </data>
+  <data name="HelpConstraintConflictsWithSubcommands" xml:space="preserve">
+    <value>Cannot be used with a subcommand.</value>
   </data>
   <data name="ConstraintMutuallyExclusive" xml:space="preserve">
     <value>The following cannot be used together: {0}.</value>

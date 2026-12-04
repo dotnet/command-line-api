@@ -251,11 +251,14 @@ fi
         writer.WriteLine($"_{unique_command_name}_commands() {{");
         writer.Indent++;
         writer.Write("local commands; ");
-        if (command.Subcommands.Where(s => !s.Hidden).Count() > 0)
+        var visibleSubcommands = command.Subcommands.Where(s => !s.Hidden).ToArray();
+        var subcommandConflicts = visibleSubcommands.ToDictionary(s => s, s => command.OptionsConflictingWithSubcommand(s).SelectMany(o => o.Names()).ToArray());
+        var unconditional = visibleSubcommands.Where(s => subcommandConflicts[s].Length == 0).ToArray();
+        if (unconditional.Length > 0)
         {
             writer.WriteLine("commands=(");
             writer.Indent++;
-            foreach (var subcommand in command.Subcommands.Where(s => !s.Hidden))
+            foreach (var subcommand in unconditional)
             {
                 writer.WriteLine($"'{subcommand.Name}:{SanitizeHelp(subcommand.Description)}' \\");
             }
@@ -265,6 +268,16 @@ fi
         else
         {
             writer.WriteLine("commands=()");
+        }
+        foreach (var subcommand in visibleSubcommands)
+        {
+            var conflicts = subcommandConflicts[subcommand];
+            if (conflicts.Length > 0)
+            {
+                // offer the subcommand only when no conflicting option is already on the line
+                var seen = string.Join(" || ", conflicts.Select(c => $"${{words[(Ie){c}]}}"));
+                writer.WriteLine($"(( {seen} )) || commands+=('{subcommand.Name}:{SanitizeHelp(subcommand.Description)}')");
+            }
         }
         writer.WriteLine($"_describe -t commands '{string.Join(' ', pathToThisCommand)} commands' commands \"$@\"");
         writer.Indent--;

@@ -33,6 +33,22 @@ namespace System.CommandLine.Help
                 Add(argument);
             }
 
+            foreach (Command subcommand in command.Subcommands)
+            {
+                if (subcommand.Hidden || subcommand.Constraints.Count == 0)
+                {
+                    continue;
+                }
+
+                foreach (Constraint constraint in subcommand.Constraints)
+                {
+                    if (constraint.Kind == ConstraintKind.ConflictsWith && !constraint.Hidden && !constraint.Symbols.Any(s => s.Hidden) && seen.Add(constraint))
+                    {
+                        constraints.Add(constraint);
+                    }
+                }
+            }
+
             var visited = new HashSet<Command> { command };
             var pending = new Queue<Command>(command.Parents.OfType<Command>());
             while (pending.Count > 0)
@@ -166,7 +182,57 @@ namespace System.CommandLine.Help
                 }
             }
 
+            if (symbol is Option option &&
+                ConflictsWithSubcommands(option, command) &&
+                command.Options.Contains(option) &&
+                command.Subcommands.Any(s => !s.Hidden))
+            {
+                (sentences ??= new()).Add(LocalizationResources.HelpConstraintConflictsWithSubcommands());
+            }
+
             return sentences is null ? string.Empty : string.Join(" ", sentences);
+        }
+
+        private static bool ConflictsWithSubcommands(Option option, Command owner)
+            => owner.OptionsConflictWithSubcommands && !option.AllowWithSubcommands && option is not HelpOption and not VersionOption;
+
+        /// <summary>
+        /// Determines whether the recursive <paramref name="option"/>, declared on <paramref name="owner"/>, cannot be used when <paramref name="command"/> is invoked.
+        /// </summary>
+        internal static bool IsUnavailableIn(Option option, Command owner, Command command)
+        {
+            if (ReferenceEquals(owner, command))
+            {
+                return false;
+            }
+
+            if (ConflictsWithSubcommands(option, owner))
+            {
+                return true;
+            }
+
+            for (Command? current = command; current is not null && !ReferenceEquals(current, owner); current = current.Parents.OfType<Command>().FirstOrDefault())
+            {
+                if (ConflictsUnconditionally(option, current) || ConflictsUnconditionally(current, option))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            static bool ConflictsUnconditionally(Symbol owner, Symbol member)
+            {
+                foreach (Constraint constraint in owner.Constraints)
+                {
+                    if (constraint.Kind == ConstraintKind.ConflictsWith && !constraint.Hidden && constraint.ConditionDisplay is null && constraint.Symbols.Contains(member))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
 
         private static string? GetSentence(Constraint constraint, Symbol symbol)

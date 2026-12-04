@@ -84,26 +84,74 @@ public static class HelpExtensions
         else
         {
             // the parents could return the same logical option, so we need to dedupe them in order to not crowd the completion lists.
-            return myOptions.Concat(c.Parents.OfType<Command>().SelectMany(OptionsForParent)).DistinctBy(o => o.Name);
+            // recursive options that cannot be used with this command are left out.
+            var inherited = c.Parents.OfType<Command>()
+                .SelectMany(OptionsForParent)
+                .Where(pair => !IsUnavailableIn(pair.option, pair.owner, c))
+                .Select(pair => pair.option);
+            return myOptions.Concat(inherited).DistinctBy(o => o.Name);
         }
     }
 
-    private static IEnumerable<Option> OptionsForParent(Command c)
+    private static IEnumerable<(Command owner, Option option)> OptionsForParent(Command c)
     {
         foreach (var o in c.Options)
         {
             if (o.Recursive && !o.Hidden)
             {
-                yield return o;
+                yield return (c, o);
             }
         }
         foreach (var p in c.Parents.OfType<Command>())
         {
-            foreach (var o in OptionsForParent(p))
+            foreach (var pair in OptionsForParent(p))
             {
-                yield return o;
+                yield return pair;
             }
         }
+    }
+
+    private static bool ConflictsWithSubcommands(Option option, Command owner)
+        => owner.OptionsConflictWithSubcommands && !option.AllowWithSubcommands && option is not System.CommandLine.Help.HelpOption and not VersionOption;
+
+    private static bool ConflictsUnconditionally(Symbol owner, Symbol member)
+        => owner.Constraints.Any(c => c.Kind == ConstraintKind.ConflictsWith && !c.Hidden && c.ConditionDisplay is null && c.Symbols.Contains(member));
+
+    // Whether the recursive option declared on owner cannot be used when command, a descendant of owner, is invoked.
+    private static bool IsUnavailableIn(Option option, Command owner, Command command)
+    {
+        if (ReferenceEquals(owner, command))
+        {
+            return false;
+        }
+
+        if (ConflictsWithSubcommands(option, owner))
+        {
+            return true;
+        }
+
+        for (Command? current = command; current is not null && !ReferenceEquals(current, owner); current = current.Parents.OfType<Command>().FirstOrDefault())
+        {
+            if (ConflictsUnconditionally(option, current) || ConflictsUnconditionally(current, option))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the visible options of <paramref name="command"/> that cannot be used together with its <paramref name="subcommand"/>,
+    /// because of a visible constraint that has no value condition or because <see cref="Command.OptionsConflictWithSubcommands"/> is set.
+    /// </summary>
+    internal static Option[] OptionsConflictingWithSubcommand(this Command command, Command subcommand)
+    {
+        return command.HierarchicalOptions()
+            .Where(o => ConflictsUnconditionally(o, subcommand)
+                || ConflictsUnconditionally(subcommand, o)
+                || (command.Options.Contains(o) && ConflictsWithSubcommands(o, command)))
+            .ToArray();
     }
 
     public static bool IsUpperCaseSingleCharacterFlag(this string name) => name.Length == 2 && char.IsUpper(name[1]);

@@ -213,6 +213,28 @@ Set `ErrorMessage` or `ErrorMessageFactory` on a constraint to replace the defau
 Set `Hidden` to remove a constraint from help and completions.
 Call `RootCommand.ValidateConstraints()` in a unit test to find constraints that refer to symbols the owner cannot reach.
 
+#### Options that conflict with subcommands
+
+A subcommand and an option can conflict in either direction: `subcommand.ConflictsWith(option)` or `option.ConflictsWith(subcommand)`.
+The error is `The subcommand 'sub' cannot be used with '--all'.`
+
+To make all of a command's options conflict with all of its subcommands, set `OptionsConflictWithSubcommands`:
+
+```csharp
+rootCommand.OptionsConflictWithSubcommands = true;
+verboseOption.AllowWithSubcommands = true; // opt out for one option
+```
+
+* The rule applies to subcommands added later.
+* It applies to recursive options in any position, before or after the subcommand.
+* It applies only to options, not to arguments.
+* The help option, the version option, and directives are not affected.
+* For nested subcommands, the error names the direct subcommand of the command that has the setting.
+
+Help shows these conflicts on the option and subcommand rows.
+Subcommand help does not show a recursive option that conflicts with that subcommand.
+Completions do not offer a conflicting subcommand after the option, or a conflicting recursive option after the subcommand.
+
 Equivalent concepts in other parsers:
 
 | Concept | clap | cobra | argparse | System.CommandLine |
@@ -224,7 +246,7 @@ Equivalent concepts in other parsers:
 | Requires | `requires` | none | none | `Requires` / `RequiresAny` |
 | Conditional requirement | `requires_if`, `required_if_eq` | none | none | `Requires(...).When(value)` |
 | Alone | `exclusive(true)` | none | none | `Exclusive()` |
-| Conflicts with subcommands | `args_conflicts_with_subcommands` | none | none | `subcommand.ConflictsWith(option)` |
+| Conflicts with subcommands | `args_conflicts_with_subcommands` | none | none | `OptionsConflictWithSubcommands` / `subcommand.ConflictsWith(option)` |
 
 ### Subcommands
 

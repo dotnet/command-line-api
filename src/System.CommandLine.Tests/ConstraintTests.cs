@@ -352,7 +352,7 @@ public class ConstraintTests
 
             root.Parse("sub").Errors.Should().BeEmpty();
             root.Parse("--all").Errors.Should().BeEmpty();
-            Messages(root.Parse("--all sub")).Should().Equal("'sub' cannot be used with '--all'.");
+            Messages(root.Parse("--all sub")).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
         }
 
         [Fact]
@@ -363,7 +363,7 @@ public class ConstraintTests
             all.ConflictsWith(sub);
             var root = WithAction(new RootCommand { all, sub });
 
-            Messages(root.Parse("--all sub")).Should().Equal("'--all' cannot be used with 'sub'.");
+            Messages(root.Parse("--all sub")).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
         }
 
         [Fact]
@@ -802,6 +802,164 @@ public class ConstraintTests
 
             root.Invoking(r => r.ValidateConstraints()).Should().NotThrow();
         }
+    }
+
+    public class SubcommandConflicts
+    {
+        [Theory]
+        [InlineData("--all sub")]
+        [InlineData("sub --all")]
+        public void Recursive_option_conflicting_with_subcommand_is_reported_in_any_position(string commandLine)
+        {
+            var all = new Flag("--all") { Recursive = true };
+            var sub = WithAction(new Command("sub"));
+            all.ConflictsWith(sub);
+            var root = WithAction(new RootCommand { all, sub });
+
+            Messages(root.Parse(commandLine)).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
+        }
+
+        [Fact]
+        public void Mixed_option_and_subcommand_members_use_matching_wording()
+        {
+            var all = new Flag("--all");
+            var other = new Flag("--other");
+            var sub = WithAction(new Command("sub"));
+            all.ConflictsWith(other, sub);
+            var root = WithAction(new RootCommand { all, other, sub });
+
+            Messages(root.Parse("--all --other")).Should().Equal("'--all' cannot be used with '--other'.");
+            Messages(root.Parse("--all sub")).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
+        }
+
+        [Fact]
+        public void Bulk_flag_applies_to_subcommands_added_later()
+        {
+            var all = new Flag("--all");
+            var root = WithAction(new RootCommand { all });
+            root.OptionsConflictWithSubcommands = true;
+            var sub = WithAction(new Command("sub"));
+            root.Add(sub);
+
+            root.Parse("--all").Errors.Should().BeEmpty();
+            root.Parse("sub").Errors.Should().BeEmpty();
+            Messages(root.Parse("--all sub")).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
+        }
+
+        [Theory]
+        [InlineData("--all sub")]
+        [InlineData("sub --all")]
+        public void Bulk_flag_applies_to_recursive_options_in_any_position(string commandLine)
+        {
+            var all = new Flag("--all") { Recursive = true };
+            var sub = WithAction(new Command("sub"));
+            var root = WithAction(new RootCommand { all, sub });
+            root.OptionsConflictWithSubcommands = true;
+
+            Messages(root.Parse(commandLine)).Should().Equal("The subcommand 'sub' cannot be used with '--all'.");
+        }
+
+        [Fact]
+        public void Bulk_flag_error_names_the_direct_child_subcommand()
+        {
+            var all = new Flag("--all") { Recursive = true };
+            var inner = WithAction(new Command("inner"));
+            var outer = new Command("outer") { inner };
+            var root = WithAction(new RootCommand { all, outer });
+            root.OptionsConflictWithSubcommands = true;
+
+            Messages(root.Parse("outer inner --all")).Should().Equal("The subcommand 'outer' cannot be used with '--all'.");
+        }
+
+        [Fact]
+        public void Bulk_flag_on_a_subcommand_does_not_affect_its_parent()
+        {
+            var all = new Flag("--all") { Recursive = true };
+            var inner = WithAction(new Command("inner"));
+            var outer = WithAction(new Command("outer") { inner });
+            outer.OptionsConflictWithSubcommands = true;
+            var local = new Flag("--local");
+            outer.Add(local);
+            var root = WithAction(new RootCommand { all, outer });
+
+            root.Parse("--all outer inner").Errors.Should().BeEmpty();
+            Messages(root.Parse("outer --local inner")).Should().Equal("The subcommand 'inner' cannot be used with '--local'.");
+        }
+
+        [Fact]
+        public void Options_can_opt_out_of_the_bulk_flag()
+        {
+            var all = new Flag("--all");
+            var verbose = new Flag("--verbose") { AllowWithSubcommands = true };
+            var sub = WithAction(new Command("sub"));
+            var root = WithAction(new RootCommand { all, verbose, sub });
+            root.OptionsConflictWithSubcommands = true;
+
+            root.Parse("--verbose sub").Errors.Should().BeEmpty();
+            Messages(root.Parse("--all sub")).Should().ContainSingle();
+        }
+
+        [Fact]
+        public void Help_and_version_are_exempt_from_the_bulk_flag()
+        {
+            var sub = WithAction(new Command("sub"));
+            var root = new RootCommand { sub };
+            root.OptionsConflictWithSubcommands = true;
+
+            root.Parse("sub --help").Errors.Should().BeEmpty();
+            root.Parse("--version sub").Errors
+                .Should().NotContain(e => e.Message.Contains("cannot be used with"));
+        }
+
+        [Fact]
+        public void Bulk_and_pairwise_conflicts_for_the_same_pair_are_reported_once()
+        {
+            var all = new Flag("--all");
+            var sub = WithAction(new Command("sub"));
+            all.ConflictsWith(sub);
+            var root = WithAction(new RootCommand { all, sub });
+            root.OptionsConflictWithSubcommands = true;
+
+            Messages(root.Parse("--all sub")).Should().ContainSingle();
+        }
+
+        [Fact]
+        public void Conflicting_subcommand_is_not_completed_after_the_option()
+        {
+            var all = new Flag("--all");
+            var sub = new Command("sub");
+            var other = new Command("other");
+            sub.ConflictsWith(all);
+            var root = new RootCommand { all, sub, other };
+
+            Labels(root, "--all ").Should().NotContain("sub").And.Contain("other");
+            Labels(root, "").Should().Contain("sub");
+        }
+
+        [Fact]
+        public void Bulk_flag_hides_subcommands_from_completions_after_an_option()
+        {
+            var all = new Flag("--all");
+            var verbose = new Flag("--verbose") { AllowWithSubcommands = true };
+            var root = new RootCommand { all, verbose, new Command("sub") };
+            root.OptionsConflictWithSubcommands = true;
+
+            Labels(root, "--all ").Should().NotContain("sub");
+            Labels(root, "--verbose ").Should().Contain("sub");
+        }
+
+        [Fact]
+        public void Bulk_recursive_option_is_not_completed_inside_a_subcommand()
+        {
+            var all = new Flag("--all") { Recursive = true };
+            var root = new RootCommand { all, new Command("sub") };
+            root.OptionsConflictWithSubcommands = true;
+
+            Labels(root, "sub ").Should().NotContain("--all").And.Contain("--help");
+        }
+
+        private static string[] Labels(Command command, string commandLine)
+            => command.Parse(commandLine).GetCompletions().Select(c => c.Label).ToArray();
     }
 
     private static T WithAction<T>(T command) where T : Command

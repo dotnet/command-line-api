@@ -70,6 +70,8 @@ rootCommand.Options.Add(nameOption);
 
 Generated scripts for bash, zsh, fish, and PowerShell do not offer an option when a conflicting option is already on the command line.
 This uses `ConflictsWith`, `MutuallyExclusive`, `ExactlyOne`, and `Exclusive` constraints.
+The scripts also do not offer a subcommand that conflicts with an option already on the command line, and do not offer a recursive option in a subcommand that it conflicts with.
+`Command.OptionsConflictWithSubcommands` is supported.
 Constraints with a value condition (`When`) and hidden constraints are not used in static scripts.
 Nushell scripts do not use constraints.
 

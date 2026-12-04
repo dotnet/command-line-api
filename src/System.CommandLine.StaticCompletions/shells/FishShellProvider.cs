@@ -324,7 +324,20 @@ public class FishShellProvider : IShellProvider
             // Subcommand completions
             foreach (var sub in cmd.Subcommands.Where(c => !c.Hidden))
             {
-                WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                var subConflicts = cmd.OptionsConflictingWithSubcommand(sub).SelectMany(o => o.Names()).ToArray();
+                if (subConflicts.Length > 0)
+                {
+                    // leave the subcommand out when a conflicting option is already on the line
+                    writer.WriteLine($"if {string.Join("; and ", subConflicts.Select(c => $"not contains -- {FishEscape(c)} $tokens"))}");
+                    writer.Indent++;
+                    WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                    writer.Indent--;
+                    writer.WriteLine("end");
+                }
+                else
+                {
+                    WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
+                }
             }
 
             // Option completions - emit all aliases so both -h and --help are completable

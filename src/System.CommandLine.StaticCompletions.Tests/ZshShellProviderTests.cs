@@ -101,4 +101,26 @@ public class ZshShellProviderTests(ITestOutputHelper log)
         command.MutuallyExclusive(json, yaml);
         await _provider.Verify(command, log);
     }
+
+    [Fact]
+    public async Task SubcommandConflicts()
+    {
+        var all = new Flag("--all", "-a") { Recursive = true };
+        var keep = new Flag("--keep") { Recursive = true };
+        var sub = new Command("sub", "Conflicts with --all.");
+        var other = new Command("other", "No conflicts.");
+        sub.ConflictsWith(all);
+        var command = new Command("mycommand") { all, keep, sub, other };
+        await _provider.Verify(command, log);
+    }
+
+    [Fact]
+    public async Task OptionsConflictWithSubcommands()
+    {
+        var all = new Flag("--all") { Recursive = true };
+        var verbose = new Flag("--verbose") { Recursive = true, AllowWithSubcommands = true };
+        var command = new Command("mycommand") { all, verbose, new Command("sub", "A subcommand.") };
+        command.OptionsConflictWithSubcommands = true;
+        await _provider.Verify(command, log);
+    }
 }

@@ -78,6 +78,14 @@ namespace System.CommandLine
         public bool Recursive { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether this option can be used together with a subcommand when its parent command has <see cref="Command.OptionsConflictWithSubcommands"/> set to <see langword="true"/>.
+        /// </summary>
+        public bool AllowWithSubcommands { get; set; }
+
+        internal bool ConflictsWithSubcommandsOf(Command command)
+            => command.OptionsConflictWithSubcommands && !AllowWithSubcommands && this is not Help.HelpOption and not VersionOption;
+
+        /// <summary>
         /// Gets the <see cref="Type" /> that the option's parsed tokens will be converted to.
         /// </summary>
         public abstract Type ValueType { get; }

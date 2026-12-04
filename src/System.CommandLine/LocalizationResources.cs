@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and contributors. All rights reserved.
+// Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Generic;
@@ -243,6 +243,15 @@ namespace System.CommandLine
 
         internal static string ConstraintConflictsWhen(string arg0, string arg1, string arg2)
             => GetResourceString(Properties.Resources.ConstraintConflictsWhen, arg0, arg1, arg2);
+
+        internal static string ConstraintSubcommandConflictsWith(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintSubcommandConflictsWith, arg0, arg1);
+
+        internal static string ConstraintSubcommandConflictsWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.ConstraintSubcommandConflictsWhen, arg0, arg1, arg2);
+
+        internal static string HelpConstraintConflictsWithSubcommands()
+            => GetResourceString(Properties.Resources.HelpConstraintConflictsWithSubcommands);
 
         internal static string ConstraintMutuallyExclusive(string arg0)
             => GetResourceString(Properties.Resources.ConstraintMutuallyExclusive, arg0);

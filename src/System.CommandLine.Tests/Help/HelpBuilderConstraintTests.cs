@@ -147,4 +147,59 @@ public class HelpBuilderConstraintTests
 
         help.Should().NotContain("Cannot be combined");
     }
+
+    [Fact]
+    public void Subcommand_and_option_rows_describe_subcommand_conflicts()
+    {
+        var all = new Flag("--all");
+        var sub = new Command("sub") { Description = "Do sub." };
+        sub.ConflictsWith(all);
+        var command = new RootCommand { all, sub };
+
+        var help = GetHelp(command);
+
+        help.Should().Contain("Do sub. Cannot be used with --all.");
+        help.Should().Contain("Cannot be used with sub.");
+    }
+
+    [Fact]
+    public void Bulk_flag_is_described_on_option_rows()
+    {
+        var all = new Flag("--all") { Description = "All." };
+        var verbose = new Flag("--verbose") { Description = "Verbose.", AllowWithSubcommands = true };
+        var command = new RootCommand { all, verbose, new Command("sub") };
+        command.OptionsConflictWithSubcommands = true;
+
+        var help = GetHelp(command);
+
+        help.Should().Contain("All. Cannot be used with a subcommand.");
+        help.Should().NotContain("Verbose. Cannot be used with a subcommand.");
+    }
+
+    [Fact]
+    public void Recursive_options_that_conflict_with_a_subcommand_are_hidden_in_its_help()
+    {
+        var all = new Flag("--all") { Recursive = true };
+        var keep = new Flag("--keep") { Recursive = true };
+        var sub = new Command("sub");
+        var other = new Command("other");
+        all.ConflictsWith(sub);
+        var root = new RootCommand { all, keep, sub, other };
+
+        GetHelp(sub).Should().NotContain("--all").And.Contain("--keep");
+        GetHelp(other).Should().Contain("--all");
+    }
+
+    [Fact]
+    public void Recursive_options_are_hidden_in_subcommand_help_when_the_bulk_flag_is_set()
+    {
+        var all = new Flag("--all") { Recursive = true };
+        var sub = new Command("sub");
+        var root = new RootCommand { all, sub };
+        root.OptionsConflictWithSubcommands = true;
+
+        var help = GetHelp(sub);
+
+        help.Should().NotContain("--all").And.Contain("--help");
+    }
 }

@@ -40,12 +40,26 @@ namespace System.CommandLine.Parsing
         {
             List<ActiveConstraint>? active = null;
             HashSet<Constraint>? seen = null;
+            List<(Option Option, CommandResult Subcommand)>? subcommandConflicts = null;
 
-            for (CommandResult? commandResult = innermostCommandResult; commandResult is not null; commandResult = commandResult.Parent as CommandResult)
+            CommandResult? child = null;
+            for (CommandResult? commandResult = innermostCommandResult; commandResult is not null; child = commandResult, commandResult = commandResult.Parent as CommandResult)
             {
-                if (commandResult.Command.HasConstraints)
+                Command command = commandResult.Command;
+                if (command.HasConstraints)
                 {
-                    AddActive(commandResult.Command, commandResult, commandResult, ReferenceEquals(commandResult, innermostCommandResult));
+                    AddActive(command, commandResult, commandResult, ReferenceEquals(commandResult, innermostCommandResult));
+                }
+
+                if (child is not null && command.OptionsConflictWithSubcommands && command.HasOptions)
+                {
+                    foreach (Option option in command.Options)
+                    {
+                        if (option.ConflictsWithSubcommandsOf(command) && IsSpecified(tree, option))
+                        {
+                            (subcommandConflicts ??= new()).Add((option, child));
+                        }
+                    }
                 }
             }
 
@@ -65,7 +79,7 @@ namespace System.CommandLine.Parsing
                 }
             }
 
-            if (active is null)
+            if (active is null && subcommandConflicts is null)
             {
                 return false;
             }
@@ -73,12 +87,49 @@ namespace System.CommandLine.Parsing
             List<HashSet<Symbol>>? reportedConflicts = null;
             bool hadErrors = false;
 
-            for (var i = 0; i < active.Count; i++)
+            if (active is not null)
             {
-                hadErrors |= EvaluateOne(active[i]);
+                for (var i = 0; i < active.Count; i++)
+                {
+                    hadErrors |= EvaluateOne(active[i]);
+                }
+            }
+
+            if (subcommandConflicts is not null)
+            {
+                foreach ((Option option, CommandResult subcommand) in subcommandConflicts)
+                {
+                    var involved = new List<Symbol> { option, subcommand.Command };
+                    if (TryMarkReported(involved))
+                    {
+                        string message = LocalizationResources.ConstraintSubcommandConflictsWith(
+                            Quote(GetDisplayName(tree, subcommand.Command)),
+                            Quote(GetDisplayName(tree, option)));
+                        tree.AddError(new ParseError(message, GetLatestResult(involved)));
+                        hadErrors = true;
+                    }
+                }
             }
 
             return hadErrors;
+
+            bool TryMarkReported(List<Symbol> involved)
+            {
+                var key = new HashSet<Symbol>(involved);
+                reportedConflicts ??= new();
+                for (var i = 0; i < reportedConflicts.Count; i++)
+                {
+                    if (reportedConflicts[i].SetEquals(key))
+                    {
+                        return false;
+                    }
+                }
+
+                reportedConflicts.Add(key);
+                return true;
+            }
+
+            static bool IsSubcommand(Symbol symbol) => symbol is Command && symbol.Parents.Any(p => p is Command);
 
             string QuoteList(List<Symbol> symbols) => string.Join(", ", symbols.Select(s => Quote(GetDisplayName(tree, s))));
 
@@ -122,12 +173,33 @@ namespace System.CommandLine.Parsing
                 {
                     case ConstraintKind.ConflictsWith when present.Count > 0:
                     {
-                        var involved = new List<Symbol>(present.Count + 1) { owner };
-                        involved.AddRange(present);
-                        string message = conditionDisplay is null
-                            ? LocalizationResources.ConstraintConflictsWith(ownerName, QuoteList(present))
-                            : LocalizationResources.ConstraintConflictsWhen(QuoteList(present), ownerName, conditionDisplay);
-                        return ReportConflict(constraint, involved, present, message);
+                        if (IsSubcommand(owner))
+                        {
+                            return ReportConflict(constraint, WithOwner(present), present,
+                                LocalizationResources.ConstraintSubcommandConflictsWith(ownerName, QuoteList(present)));
+                        }
+
+                        var subcommands = present.Where(IsSubcommand).ToList();
+                        var others = subcommands.Count == 0 ? present : present.Where(s => !IsSubcommand(s)).ToList();
+                        bool reported = false;
+
+                        if (others.Count > 0)
+                        {
+                            string message = conditionDisplay is null
+                                ? LocalizationResources.ConstraintConflictsWith(ownerName, QuoteList(others))
+                                : LocalizationResources.ConstraintConflictsWhen(QuoteList(others), ownerName, conditionDisplay);
+                            reported |= ReportConflict(constraint, WithOwner(others), others, message);
+                        }
+
+                        if (subcommands.Count > 0)
+                        {
+                            string message = conditionDisplay is null
+                                ? LocalizationResources.ConstraintSubcommandConflictsWith(QuoteList(subcommands), ownerName)
+                                : LocalizationResources.ConstraintSubcommandConflictsWhen(QuoteList(subcommands), ownerName, conditionDisplay);
+                            reported |= ReportConflict(constraint, WithOwner(subcommands), subcommands, message);
+                        }
+
+                        return reported;
                     }
 
                     case ConstraintKind.Requires when requirementsApply && missing.Count > 0:
@@ -174,19 +246,19 @@ namespace System.CommandLine.Parsing
 
                 return false;
 
+                List<Symbol> WithOwner(List<Symbol> symbols)
+                {
+                    var involved = new List<Symbol>(symbols.Count + 1) { owner };
+                    involved.AddRange(symbols);
+                    return involved;
+                }
+
                 bool ReportConflict(Constraint c, List<Symbol> involved, List<Symbol> conflicting, string defaultMessage)
                 {
-                    var key = new HashSet<Symbol>(involved);
-                    reportedConflicts ??= new();
-                    for (var i = 0; i < reportedConflicts.Count; i++)
+                    if (!TryMarkReported(involved))
                     {
-                        if (reportedConflicts[i].SetEquals(key))
-                        {
-                            return false;
-                        }
+                        return false;
                     }
-
-                    reportedConflicts.Add(key);
 
                     var specified = new List<Symbol>(involved.Count);
                     if (ownerSpecified && !involved.Contains(owner))
@@ -268,10 +340,6 @@ namespace System.CommandLine.Parsing
             }
         }
 
-        /// <summary>
-        /// Gets the option names and aliases that completions should leave out because using them would violate a visible constraint.
-        /// </summary>
-        /// <returns><see langword="null"/> if nothing is excluded.</returns>
         private static bool AnyConstraintsInScope(SymbolResultTree tree, CommandResult innermostCommandResult)
         {
             bool innermost = true;
@@ -279,9 +347,20 @@ namespace System.CommandLine.Parsing
             {
                 Command command = commandResult.Command;
 
-                if (command.HasConstraints)
+                if (command.HasConstraints || command.OptionsConflictWithSubcommands)
                 {
                     return true;
+                }
+
+                if (innermost && command.HasSubcommands)
+                {
+                    foreach (Command subcommand in command.Subcommands)
+                    {
+                        if (subcommand.HasConstraints)
+                        {
+                            return true;
+                        }
+                    }
                 }
 
                 if (command.HasOptions)
@@ -309,10 +388,15 @@ namespace System.CommandLine.Parsing
             return false;
         }
 
+        /// <summary>
+        /// Gets the option and subcommand names and aliases that completions should leave out because using them would violate a visible constraint.
+        /// </summary>
+        /// <returns><see langword="null"/> if nothing is excluded.</returns>
         internal static HashSet<string>? GetCompletionExclusions(SymbolResultTree tree, CommandResult innermostCommandResult, out bool excludeAll)
         {
             excludeAll = false;
             HashSet<Option>? blocked = null;
+            HashSet<Command>? blockedCommands = null;
 
             if (!AnyConstraintsInScope(tree, innermostCommandResult))
             {
@@ -344,16 +428,45 @@ namespace System.CommandLine.Parsing
 
                 if (command.HasOptions)
                 {
+                    bool bulk = !innermost && command.OptionsConflictWithSubcommands;
                     foreach (Option option in command.Options)
                     {
-                        if (innermost || option.Recursive)
+                        if (bulk && option.Recursive && option.ConflictsWithSubcommandsOf(command))
+                        {
+                            (blocked ??= new()).Add(option);
+                        }
+                        else if (innermost || option.Recursive)
                         {
                             candidates.Add(option);
+                        }
+
+                        if (innermost && option.ConflictsWithSubcommandsOf(command) && specified.Contains(option) && command.HasSubcommands)
+                        {
+                            (blockedCommands ??= new()).UnionWith(command.Subcommands);
                         }
                     }
                 }
 
                 innermost = false;
+            }
+
+            if (innermostCommandResult.Command.HasSubcommands)
+            {
+                foreach (Command subcommand in innermostCommandResult.Command.Subcommands)
+                {
+                    if (!subcommand.HasConstraints)
+                    {
+                        continue;
+                    }
+
+                    foreach (Constraint constraint in subcommand.Constraints)
+                    {
+                        if (!constraint.Hidden && constraint.Kind == ConstraintKind.ConflictsWith && constraint.Symbols.Any(specified.Contains))
+                        {
+                            (blockedCommands ??= new()).Add(subcommand);
+                        }
+                    }
+                }
             }
 
             foreach (Symbol symbol in specified)
@@ -401,19 +514,34 @@ namespace System.CommandLine.Parsing
                 }
             }
 
-            if (blocked is null)
+            if (blocked is null && blockedCommands is null)
             {
                 return null;
             }
 
             var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (Option option in blocked)
+            if (blocked is not null)
             {
-                names.Add(option.Name);
-                names.UnionWith(option.Aliases);
-                if (option is Flag flag)
+                foreach (Option option in blocked)
                 {
-                    names.UnionWith(flag.NegatedAliases);
+                    names.Add(option.Name);
+                    names.UnionWith(option.Aliases);
+                    if (option is Flag flag)
+                    {
+                        names.UnionWith(flag.NegatedAliases);
+                    }
+                }
+            }
+
+            if (blockedCommands is not null)
+            {
+                foreach (Command command in blockedCommands)
+                {
+                    if (command.Parents.Contains(innermostCommandResult.Command))
+                    {
+                        names.Add(command.Name);
+                        names.UnionWith(command.Aliases);
+                    }
                 }
             }
 
@@ -445,6 +573,10 @@ namespace System.CommandLine.Parsing
                     if (symbol is Option option)
                     {
                         (blocked ??= new()).Add(option);
+                    }
+                    else if (symbol is Command command)
+                    {
+                        (blockedCommands ??= new()).Add(command);
                     }
                 }
             }

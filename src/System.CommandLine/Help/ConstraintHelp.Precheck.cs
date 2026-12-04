@@ -8,9 +8,20 @@ namespace System.CommandLine.Help
         // Uses internal members so that it does not allocate. It may return true when every constraint found is hidden.
         private static partial bool MayHaveApplicableConstraints(Command command)
         {
-            if (command.HasConstraints)
+            if (command.HasConstraints || command.OptionsConflictWithSubcommands)
             {
                 return true;
+            }
+
+            if (command.HasSubcommands)
+            {
+                foreach (Command subcommand in command.Subcommands)
+                {
+                    if (subcommand.HasConstraints)
+                    {
+                        return true;
+                    }
+                }
             }
 
             if (command.HasOptions)
