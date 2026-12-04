@@ -115,4 +115,19 @@ public class FishShellProviderTests(ITestOutputHelper log)
             new Command("build")
         }, log);
     }
+
+    [Fact]
+    public async Task ConstrainedOptions()
+    {
+        var json = new Flag("--json", "-j");
+        var yaml = new Flag("--yaml");
+        var raw = new Flag("--raw");
+        var format = new Option<string>("--format");
+        var output = new Option<string>("--output");
+        raw.ConflictsWith(json);
+        format.ConflictsWith(raw).When("file");
+        var command = new Command("mycommand") { json, yaml, raw, format, output };
+        command.MutuallyExclusive(json, yaml);
+        await provider.Verify(command, log);
+    }
 }

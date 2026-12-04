@@ -83,12 +83,14 @@ fi
         foreach (var option in command.HierarchicalOptions())
         {
             var multiplicity = option.Arity.MaximumNumberOfValues > 1 ? "*" : "";
+            var conflicts = command.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+            var exclusions = conflicts.Length > 0 ? $"({string.Join(' ', conflicts)})" : "";
             var helpText = SanitizeHelp(option.Description);
             if (option.IsFlag())
             {
                 foreach (var name in option.Names())
                 {
-                    writer.WriteLine($"'{multiplicity}{name}[{helpText}]' \\");
+                    writer.WriteLine($"'{exclusions}{multiplicity}{name}[{helpText}]' \\");
                 }
             }
             else
@@ -101,7 +103,7 @@ fi
                 var argumentValues = ZshValueExpression(option);
                 foreach (var name in option.Names())
                 {
-                    writer.Write($"'{multiplicity}{name}=[{helpText}]:{argumentName}");
+                    writer.Write($"'{exclusions}{multiplicity}{name}=[{helpText}]:{argumentName}");
                     WriteValueExpression(writer, argumentValues);
                 }
             }

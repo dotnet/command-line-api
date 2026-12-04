@@ -177,7 +177,19 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
 
         foreach (var option in command.HierarchicalOptions())
         {
-            completions.AddRange(GenerateOptionNameCompletions(option));
+            var conflicts = command.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+            if (conflicts.Length == 0)
+            {
+                completions.AddRange(GenerateOptionNameCompletions(option));
+            }
+            else
+            {
+                // offer the option only when no conflicting option is already on the line
+                var names = string.Join(", ", conflicts.Select(c => $"'{c}'"));
+                completions.Add($"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cin @({names}) }})) {{");
+                completions.AddRange(GenerateOptionNameCompletions(option).Select(c => "    " + c));
+                completions.Add("}");
+            }
         }
 
         foreach (var argument in command.Arguments)

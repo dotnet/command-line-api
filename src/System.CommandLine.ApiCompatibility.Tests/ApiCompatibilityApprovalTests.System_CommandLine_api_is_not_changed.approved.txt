@@ -7,6 +7,7 @@
     public System.String HelpName { get; set; }
     public System.Collections.Generic.List<System.Action<System.CommandLine.Parsing.ArgumentResult>> Validators { get; }
     public System.Type ValueType { get; }
+    public Constraint Exclusive()
     public System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem> GetCompletions(System.CommandLine.Completions.CompletionContext context)
     public System.Object GetDefaultValue()
     public System.String ToString()
@@ -16,6 +17,9 @@
     public Func<System.CommandLine.Parsing.ArgumentResult,T> DefaultValueFactory { get; set; }
     public System.Boolean HasDefaultValue { get; }
     public System.Type ValueType { get; }
+    public Constraint<T> ConflictsWith(Symbol[] symbols)
+    public Constraint<T> Requires(Symbol[] symbols)
+    public Constraint<T> RequiresAny(Symbol[] symbols)
   public struct ArgumentArity : System.ValueType, System.IEquatable<ArgumentArity>
     public static ArgumentArity ExactlyOne { get; }
     public static ArgumentArity OneOrMore { get; }
@@ -50,7 +54,11 @@
     public System.Void Add(Argument argument)
     public System.Void Add(Option option)
     public System.Void Add(Command command)
+    public Constraint AllOrNone(Symbol[] symbols)
+    public Constraint AtLeastOne(Symbol[] symbols)
+    public Constraint ExactlyOne(Symbol[] symbols)
     public System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem> GetCompletions(System.CommandLine.Completions.CompletionContext context)
+    public Constraint MutuallyExclusive(Symbol[] symbols)
     public ParseResult Parse(System.Collections.Generic.IReadOnlyList<System.String> args, ParserConfiguration configuration = null)
     public ParseResult Parse(System.String commandLine, ParserConfiguration configuration = null)
     public System.Void SetAction(System.Action<ParseResult> action)
@@ -62,6 +70,43 @@
   public static class CompletionSourceExtensions
     public static System.Void Add(this System.Collections.Generic.List<System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem>>> completionSources, System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.String>> completionsDelegate)
     public static System.Void Add(this System.Collections.Generic.List<System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem>>> completionSources, System.String[] completions)
+  public class Constraint
+    public static Constraint AllOrNone(Symbol[] symbols)
+    public static Constraint AtLeastOne(Symbol[] symbols)
+    public static Constraint ConflictsWith(Symbol[] symbols)
+    public static Constraint ExactlyOne(Symbol[] symbols)
+    public static Constraint Exclusive()
+    public static Constraint MutuallyExclusive(Symbol[] symbols)
+    public static Constraint Requires(Symbol[] symbols)
+    public static Constraint RequiresAny(Symbol[] symbols)
+    public System.String ConditionDisplay { get; }
+    public System.String ErrorMessage { get; set; }
+    public System.Func<ConstraintViolation,System.String> ErrorMessageFactory { get; set; }
+    public System.Boolean Hidden { get; set; }
+    public ConstraintKind Kind { get; }
+    public Symbol Owner { get; }
+    public System.Collections.Generic.IReadOnlyList<Symbol> Symbols { get; }
+    public System.String ToString()
+    public Constraint When<T>(T value)
+    public Constraint When<T>(Func<T,System.Boolean> predicate, System.String display)
+  public class Constraint<T> : Constraint
+    public Constraint<T> When(T value)
+    public Constraint<T> When(Func<T,System.Boolean> predicate, System.String display)
+  public enum ConstraintKind : System.Enum, System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+    ConflictsWith=0
+    Requires=1
+    RequiresAny=2
+    Exclusive=3
+    MutuallyExclusive=4
+    ExactlyOne=5
+    AtLeastOne=6
+    AllOrNone=7
+  public class ConstraintViolation
+    public System.Collections.Generic.IReadOnlyList<Symbol> ConflictingSymbols { get; }
+    public Constraint Constraint { get; }
+    public System.Collections.Generic.IReadOnlyList<Symbol> MissingSymbols { get; }
+    public System.Collections.Generic.IReadOnlyList<Symbol> SpecifiedSymbols { get; }
+    public System.String GetTypedAlias(Symbol symbol)
   public class CountingFlag : CountingFlag<System.Int32>
     .ctor(System.String name, System.String[] aliases)
   public class CountingFlag<T> : Option<T>
@@ -106,6 +151,7 @@
     public System.Boolean Required { get; set; }
     public System.Collections.Generic.List<System.Action<System.CommandLine.Parsing.OptionResult>> Validators { get; }
     public System.Type ValueType { get; }
+    public Constraint Exclusive()
     public System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem> GetCompletions(System.CommandLine.Completions.CompletionContext context)
     public System.Object GetDefaultValue()
   public class Option<T> : Option
@@ -117,6 +163,9 @@
     public Option<T> AcceptLegalFilePathsOnly()
     public Option<T> AcceptOnlyFromAmong(System.String[] values)
     public Option<T> AcceptOnlyFromAmong(System.StringComparer comparer, System.String[] values)
+    public Constraint<T> ConflictsWith(Symbol[] symbols)
+    public Constraint<T> Requires(Symbol[] symbols)
+    public Constraint<T> RequiresAny(Symbol[] symbols)
   public static class OptionValidation
     public static Option<System.IO.FileInfo> AcceptExistingOnly(this Option<System.IO.FileInfo> option)
     public static Option<System.IO.DirectoryInfo> AcceptExistingOnly(this Option<System.IO.DirectoryInfo> option)
@@ -159,12 +208,17 @@
     public System.Collections.Generic.IList<Directive> Directives { get; }
     public System.String HelpName { get; set; }
     public System.Void Add(Directive directive)
+    public System.Void ValidateConstraints()
   public abstract class Symbol
+    public System.Collections.Generic.IList<Constraint> Constraints { get; }
     public System.String Description { get; set; }
     public System.Boolean Hidden { get; set; }
     public System.String Name { get; }
     public System.Collections.Generic.IEnumerable<Symbol> Parents { get; }
+    public Constraint ConflictsWith(Symbol[] symbols)
     public System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem> GetCompletions(System.CommandLine.Completions.CompletionContext context)
+    public Constraint Requires(Symbol[] symbols)
+    public Constraint RequiresAny(Symbol[] symbols)
     public System.String ToString()
   public class VersionOption : Option
     .ctor()

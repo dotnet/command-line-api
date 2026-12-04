@@ -112,4 +112,84 @@ public static class HelpExtensions
     public static bool IsShortAlias(this string name) => name.Length == 2 && name[0] == '-' && char.IsAsciiLetter(name[1]);
 
     public static bool IsFlag(this Option option) => option.Arity.Equals(ArgumentArity.Zero);
+
+    /// <summary>
+    /// Gets the visible options of <paramref name="command"/> that cannot be used together with <paramref name="option"/>
+    /// because of a visible constraint that has no value condition.
+    /// </summary>
+    internal static Option[] ConflictingOptions(this Command command, Option option)
+    {
+        var visible = command.HierarchicalOptions().ToList();
+        var conflicts = new List<Option>();
+
+        foreach (var constraint in ApplicableConstraints(command, visible))
+        {
+            if (constraint.Hidden || constraint.ConditionDisplay is not null || constraint.Owner is not { } owner)
+            {
+                continue;
+            }
+
+            var members = constraint.Symbols;
+            switch (constraint.Kind)
+            {
+                case ConstraintKind.ConflictsWith when ReferenceEquals(owner, option):
+                    conflicts.AddRange(members.OfType<Option>());
+                    break;
+                case ConstraintKind.ConflictsWith when owner is Option ownerOption && members.Contains(option):
+                    conflicts.Add(ownerOption);
+                    break;
+                case ConstraintKind.MutuallyExclusive or ConstraintKind.ExactlyOne when owner is Command && members.Contains(option):
+                    conflicts.AddRange(members.OfType<Option>());
+                    break;
+                case ConstraintKind.Exclusive when ReferenceEquals(owner, option):
+                    conflicts.AddRange(visible);
+                    break;
+                case ConstraintKind.Exclusive when owner is Option ownerOption:
+                    conflicts.Add(ownerOption);
+                    break;
+            }
+        }
+
+        return conflicts.Where(o => !ReferenceEquals(o, option) && visible.Contains(o)).Distinct().ToArray();
+    }
+
+    private static IEnumerable<Constraint> ApplicableConstraints(Command command, List<Option> visibleOptions)
+    {
+        var seen = new HashSet<Constraint>();
+        var pending = new Queue<Command>();
+        var visited = new HashSet<Command>();
+        pending.Enqueue(command);
+        while (pending.Count > 0)
+        {
+            var current = pending.Dequeue();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+
+            foreach (var constraint in current.Constraints)
+            {
+                if (seen.Add(constraint))
+                {
+                    yield return constraint;
+                }
+            }
+
+            foreach (var parent in current.Parents.OfType<Command>())
+            {
+                pending.Enqueue(parent);
+            }
+        }
+
+        foreach (var option in visibleOptions)
+        {
+            foreach (var constraint in option.Constraints)
+            {
+                if (seen.Add(constraint))
+                {
+                    yield return constraint;
+                }
+            }
+        }
+    }
 }

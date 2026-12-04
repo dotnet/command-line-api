@@ -161,6 +161,71 @@ Counts without a defined enum value produce a parse error, including zero when t
 Numeric overflow and other conversion failures also produce parse errors.
 Counting flags do not support custom parsers, custom default factories, or nonzero arity.
 
+### Constraints Between Options and Arguments
+
+Use constraints to declare relationships such as "these options cannot be used together" or "this option requires that option".
+The parser checks constraints, help shows them, and completions use them.
+
+```csharp
+var json = new Flag("--json");
+var yaml = new Flag("--yaml");
+var format = new Option<string>("--format");
+var output = new Option<FileInfo>("--output");
+var user = new Option<string>("--user");
+var password = new Option<string>("--password");
+var token = new Option<string>("--token");
+var export = new Command("export") { json, yaml, format, output, user, password, token };
+
+export.ExactlyOne(json, yaml);           // exactly one of --json or --yaml
+format.Requires(output).When("file");   // --format file requires --output
+user.RequiresAny(password, token);      // --user requires --password or --token
+```
+
+A constraint applies only when its owner is active:
+
+* A constraint on an option or argument applies when the user specifies that option or argument.
+* A constraint on a command applies when that command is in the parsed command chain.
+
+Available constraints:
+
+| Method | Owner | Meaning |
+|---|---|---|
+| `ConflictsWith(...)` | any symbol | None of the given symbols can be specified. A subcommand can conflict with a parent option. |
+| `Requires(...)` | any symbol | All of the given symbols must be specified. |
+| `RequiresAny(...)` | any symbol | At least one of the given symbols must be specified. |
+| `Exclusive()` | option or argument | Nothing else can be specified (like `--version`). |
+| `MutuallyExclusive(...)` | command | At most one of the given symbols can be specified. |
+| `ExactlyOne(...)` | command | Exactly one of the given symbols must be specified. |
+| `AtLeastOne(...)` | command | At least one of the given symbols must be specified. |
+| `AllOrNone(...)` | command | Specify all of the given symbols or none of them. |
+
+To put a group on an option, add it to the option's `Constraints` list.
+For example, `deploy.Constraints.Add(Constraint.ExactlyOne(prod, staging))` means "if `--deploy` is given, exactly one of `--prod` or `--staging` is required."
+
+A symbol counts as specified only when it appears on the command line.
+A default value does not count.
+A negated flag (`--no-color`) and a counting flag (`-v`) count.
+To react to a value, use `When(value)` or `When(predicate, display)`, for example `debug.Requires(logFile).When(c => c >= 2, "-vv")`.
+
+Each violated constraint produces one parse error, for example `--json cannot be used with --yaml.`
+Constraints are checked before `Command.Validators`, and the validators do not run when a constraint fails.
+Set `ErrorMessage` or `ErrorMessageFactory` on a constraint to replace the default message.
+Set `Hidden` to remove a constraint from help and completions.
+Call `RootCommand.ValidateConstraints()` in a unit test to find constraints that refer to symbols the owner cannot reach.
+
+Equivalent concepts in other parsers:
+
+| Concept | clap | cobra | argparse | System.CommandLine |
+|---|---|---|---|---|
+| Mutually exclusive | `conflicts_with`, `ArgGroup` | `MarkFlagsMutuallyExclusive` | `add_mutually_exclusive_group()` | `MutuallyExclusive` / `ConflictsWith` |
+| Exactly one | required `ArgGroup` | `MarkFlagsOneRequired` + `MarkFlagsMutuallyExclusive` | `add_mutually_exclusive_group(required=True)` | `ExactlyOne` |
+| At least one | required multiple `ArgGroup` | `MarkFlagsOneRequired` | none | `AtLeastOne` |
+| All or none | mutual `requires` | `MarkFlagsRequiredTogether` | none | `AllOrNone` |
+| Requires | `requires` | none | none | `Requires` / `RequiresAny` |
+| Conditional requirement | `requires_if`, `required_if_eq` | none | none | `Requires(...).When(value)` |
+| Alone | `exclusive(true)` | none | none | `Exclusive()` |
+| Conflicts with subcommands | `args_conflicts_with_subcommands` | none | none | `subcommand.ConflictsWith(option)` |
+
 ### Subcommands
 
 Build complex CLI applications with nested commands:

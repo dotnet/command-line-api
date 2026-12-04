@@ -331,9 +331,23 @@ public class FishShellProvider : IShellProvider
             foreach (var option in cmd.HierarchicalOptions().Where(o => !o.Hidden))
             {
                 var desc = SanitizeDescription(option.Description);
+                var conflicts = cmd.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+                if (conflicts.Length > 0)
+                {
+                    // leave the option out when a conflicting option is already on the line
+                    writer.WriteLine($"if {string.Join("; and ", conflicts.Select(c => $"not contains -- {FishEscape(c)} $tokens"))}");
+                    writer.Indent++;
+                }
+
                 foreach (var name in option.Names())
                 {
                     WriteCandidate(writer, name, desc);
+                }
+
+                if (conflicts.Length > 0)
+                {
+                    writer.Indent--;
+                    writer.WriteLine("end");
                 }
             }
 
