@@ -241,6 +241,15 @@ namespace System.CommandLine.Parsing
             else
             {
                 optionResult = (OptionResult)symbolResult;
+
+                if (option.Arity.MaximumNumberOfValues <= 1)
+                {
+                    // Keep the option's token history, but validate and convert only its final occurrence.
+                    _symbolResultTree[option.Argument] = new ArgumentResult(
+                        option.Argument,
+                        _symbolResultTree,
+                        optionResult);
+                }
             }
 
             optionResult.IdentifierTokenCount++;

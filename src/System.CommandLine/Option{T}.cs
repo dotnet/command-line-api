@@ -36,6 +36,9 @@ namespace System.CommandLine
         }
 
         /// <inheritdoc cref="Argument{T}.CustomParser" />
+        /// <remarks>
+        /// For an option that accepts at most one value, the parser receives argument tokens from only the final occurrence.
+        /// </remarks>
         public Func<ArgumentResult, T?>? CustomParser
         {
             get => _argument.CustomParser;

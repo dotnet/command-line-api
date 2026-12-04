@@ -504,6 +504,205 @@ namespace System.CommandLine.Tests
             result.GetRequiredValue<bool>(option.Name).Should().BeTrue();
         }
 
+        [Theory]
+        [InlineData("--name a --name b", false)]
+        [InlineData("--name a --name b", true)]
+        [InlineData("-n a --name b", false)]
+        [InlineData("--name a -n b", true)]
+        [InlineData("--name=a --name=b", false)]
+        [InlineData("--name:a -n:b", true)]
+        public void Repeated_single_value_options_use_the_last_value(string commandLine, bool allowMultipleArgumentsPerToken)
+        {
+            var option = new Option<string>("--name", "-n")
+            {
+                AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken
+            };
+            var command = new Command("command") { option };
+
+            var result = command.Parse(commandLine);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().Be("b");
+            result.GetRequiredValue<string>("--name").Should().Be("b");
+            result.GetResult(option).Tokens.Select(t => t.Value).Should().BeEquivalentTo("a", "b");
+            result.GetResult(option).IdentifierTokenCount.Should().Be(2);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void Single_value_option_overflow_is_not_consumed(bool allowMultipleArgumentsPerToken, bool hasPositionalArgument)
+        {
+            var option = new Option<string>("--name")
+            {
+                AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken
+            };
+            var argument = new Argument<string>("arg");
+            var command = new RootCommand { option };
+            if (hasPositionalArgument)
+            {
+                command.Arguments.Add(argument);
+            }
+
+            var result = command.Parse("--name a --name b extra");
+
+            result.GetValue(option).Should().Be("b");
+            if (hasPositionalArgument)
+            {
+                result.Errors.Should().BeEmpty();
+                result.GetValue(argument).Should().Be("extra");
+            }
+            else
+            {
+                result.UnmatchedTokens.Should().BeEquivalentTo("extra");
+                result.Errors.Should().ContainSingle()
+                      .Which.Message.Should().Be(LocalizationResources.UnrecognizedCommandOrArgument("extra"));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Repeated_typed_options_convert_only_the_last_value(bool allowMultipleArgumentsPerToken)
+        {
+            var number = new Option<int>("--number") { AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken };
+            var nullable = new Option<int?>("--nullable") { AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken };
+            var color = new Option<ConsoleColor>("--color") { AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken };
+            var command = new RootCommand { number, nullable, color };
+
+            var result = command.Parse("--number invalid --number 42 --nullable invalid --nullable 43 --color invalid --color Red");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(number).Should().Be(42);
+            result.GetValue(nullable).Should().Be(43);
+            result.GetValue(color).Should().Be(ConsoleColor.Red);
+        }
+
+        [Fact]
+        public void Invalid_final_value_of_repeated_option_reports_conversion_error()
+        {
+            var option = new Option<int>("--number");
+
+            var result = new RootCommand { option }.Parse("--number 42 --number invalid");
+
+            result.Errors.Should().ContainSingle()
+                  .Which.Message.Should().Contain("invalid");
+        }
+
+        [Theory]
+        [InlineData("--flag false --flag true", true)]
+        [InlineData("--flag true --flag false", false)]
+        [InlineData("--flag false --flag", true)]
+        [InlineData("--flag --flag false", false)]
+        [InlineData("--flag false --flag --flag", true)]
+        public void Repeated_boolean_options_use_the_final_occurrence(string commandLine, bool expectedValue)
+        {
+            var option = new Option<bool>("--flag");
+
+            var result = new RootCommand { option }.Parse(commandLine);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().Be(expectedValue);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Final_optional_occurrence_without_value_uses_its_default(bool allowMultipleArgumentsPerToken)
+        {
+            var option = new Option<int>("--number")
+            {
+                Arity = ArgumentArity.ZeroOrOne,
+                AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken,
+                DefaultValueFactory = argumentResult =>
+                {
+                    argumentResult.Tokens.Should().BeEmpty();
+                    return 42;
+                }
+            };
+
+            var result = new RootCommand { option }.Parse("--number 1 --number");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().Be(42);
+            result.GetResult(option).Tokens.Select(t => t.Value).Should().BeEquivalentTo("1");
+        }
+
+        [Fact]
+        public void Final_optional_occurrence_without_value_does_not_reuse_an_earlier_value()
+        {
+            var option = new Option<string>("--name") { Arity = ArgumentArity.ZeroOrOne };
+
+            var result = new RootCommand { option }.Parse("--name a --name");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Final_required_occurrence_without_value_reports_missing_argument(bool allowMultipleArgumentsPerToken)
+        {
+            var option = new Option<string>("--name") { AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken };
+            var command = new RootCommand { option };
+
+            var result = command.Parse("--name a --name");
+
+            result.Errors.Select(e => e.Message).Should()
+                  .BeEquivalentTo(command.Parse("--name").Errors.Select(e => e.Message));
+            result.Errors.Should().ContainSingle();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Scalar_arity_custom_parser_receives_only_the_final_occurrence(bool allowMultipleArgumentsPerToken)
+        {
+            var calls = 0;
+            var option = new Option<string[]>("--name")
+            {
+                Arity = ArgumentArity.ExactlyOne,
+                AllowMultipleArgumentsPerToken = allowMultipleArgumentsPerToken,
+                CustomParser = argumentResult =>
+                {
+                    calls++;
+                    return argumentResult.Tokens.Select(t => t.Value).ToArray();
+                }
+            };
+            option.Validators.Add(optionResult =>
+                optionResult.Tokens.Select(t => t.Value).Should().BeEquivalentTo("a", "b"));
+
+            var result = new RootCommand { option }.Parse("--name a --name b");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().BeEquivalentTo("b");
+            calls.Should().Be(1);
+            result.Tokens.Select(t => t.Value).Should().ContainInOrder("--name", "a", "--name", "b");
+        }
+
+        [Theory]
+        [InlineData("--name invalid --name valid", true)]
+        [InlineData("--name valid --name invalid", false)]
+        public void Argument_validation_uses_only_the_final_occurrence(string commandLine, bool isValid)
+        {
+            var option = new Option<string>("--name").AcceptOnlyFromAmong("valid");
+
+            var result = new RootCommand { option }.Parse(commandLine);
+
+            if (isValid)
+            {
+                result.Errors.Should().BeEmpty();
+                result.GetValue(option).Should().Be("valid");
+            }
+            else
+            {
+                result.Errors.Should().ContainSingle().Which.Message.Should().Contain("invalid");
+            }
+        }
+
         [Fact] 
         public void Multiple_bundled_identifier_token_instances_without_argument_tokens_can_be_parsed()
         {
