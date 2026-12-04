@@ -125,7 +125,36 @@ The positive and negated names are aliases of one option and appear in one help 
 The last spelling wins when the flag occurs more than once.
 The default value applies when neither spelling appears.
 Attached values remain invalid for either spelling.
-Counting flags are not included.
+
+### Counting Flags
+
+Use `CountingFlag` to count option occurrences:
+
+```csharp
+var verbose = new CountingFlag("--verbose", "-v");
+var root = new RootCommand { verbose };
+int level = root.Parse("-vvv").GetValue(verbose); // 3
+```
+
+Each occurrence adds one, whether bundled, separate, or specified through an alias.
+An absent counting flag has a count of zero.
+Counting flags have zero arity and reject attached values.
+Following tokens remain available to positional arguments.
+
+Use `CountingFlag<T>` to convert the count with the existing scalar conversion rules:
+
+```csharp
+var verbose = new CountingFlag<Verbosity>("--verbose", "-v");
+var root = new RootCommand { verbose };
+Verbosity level = root.Parse("-vvv").GetValue(verbose); // Verbosity.Trace
+
+enum Verbosity { Normal, Detailed, Diagnostic, Trace }
+```
+
+Enum conversion uses the numeric value, not the member's position.
+Counts without a defined enum value produce a parse error, including zero when the flag is absent.
+Numeric overflow and other conversion failures also produce parse errors.
+Counting flags do not support custom parsers, custom default factories, or nonzero arity.
 
 ### Subcommands
 

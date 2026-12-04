@@ -50,6 +50,8 @@ namespace System.CommandLine
 
         internal bool GetValueForAlias(string alias) => !_negatedAliases.Contains(alias);
 
+        internal override bool IsFlag => true;
+
         /// <summary>
         /// Gets or sets the arity, which must be zero.
         /// </summary>

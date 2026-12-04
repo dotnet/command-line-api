@@ -112,6 +112,8 @@ namespace System.CommandLine
         internal virtual bool Greedy
             => Argument.Arity.MinimumNumberOfValues > 0 && Argument.ValueType != typeof(bool);
 
+        internal virtual bool IsFlag => false;
+
         /// <summary>
         /// Indicates whether the option is required when its parent command is invoked.
         /// </summary>

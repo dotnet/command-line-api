@@ -166,7 +166,7 @@ namespace System.CommandLine.Parsing
                 {
                     tokenList.Add(Option(first, (Option)subtoken.Symbol!));
 
-                    if (subtoken.Symbol is Flag)
+                    if (subtoken.Symbol is Option { IsFlag: true })
                     {
                         (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(first));
                     }
@@ -216,7 +216,7 @@ namespace System.CommandLine.Parsing
                 {
                     if (alias[i] == ':' || alias[i] == '=')
                     {
-                        if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Symbol is Flag flag)
+                        if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Symbol is Option { IsFlag: true } flag)
                         {
                             (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(flag.Name));
                             return true;
@@ -231,7 +231,7 @@ namespace System.CommandLine.Parsing
                     {
                         if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Type == TokenType.Option)
                         {
-                            if (tokenList[tokenList.Count - 1].Symbol is Flag flag)
+                            if (tokenList[tokenList.Count - 1].Symbol is Option { IsFlag: true } flag)
                             {
                                 (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(flag.Name));
                                 return true;

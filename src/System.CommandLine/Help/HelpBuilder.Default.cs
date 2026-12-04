@@ -82,7 +82,7 @@ internal partial class HelpBuilder
                 Symbol symbol,
                 ArgumentArity arity)
             {
-                if (!string.IsNullOrWhiteSpace(helpName) && symbol is not Flag)
+                if (!string.IsNullOrWhiteSpace(helpName) && arity.MaximumNumberOfValues > 0)
                 {
                     return $"<{helpName}>";
                 }
