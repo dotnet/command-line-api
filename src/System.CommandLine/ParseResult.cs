@@ -257,6 +257,21 @@ namespace System.CommandLine
             completions =
                 completions.Where(item => optionsWithArgumentLimitReached.All(s => s != item.Label));
 
+            if (currentSymbolResult is CommandResult current)
+            {
+                HashSet<string>? excluded = ConstraintEvaluator.GetCompletionExclusions(current.SymbolResultTree, current, out bool excludeAll);
+
+                if (excludeAll)
+                {
+                    return Array.Empty<CompletionItem>();
+                }
+
+                if (excluded is not null)
+                {
+                    completions = completions.Where(item => !excluded.Contains(item.Label));
+                }
+            }
+
             return completions;
 
             static string[] OptionsWithArgumentLimitReached(CommandResult commandResult) =>

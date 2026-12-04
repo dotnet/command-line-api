@@ -196,8 +196,35 @@ internal partial class HelpBuilder
             ctx =>
             {
                 ctx.HelpBuilder.WriteHeading(LocalizationResources.HelpUsageTitle(), ctx.HelpBuilder.GetUsage(ctx.Command), ctx.Output);
+
+                string? prefix = null;
+                foreach (string synopsis in GetConstraintSynopses(ctx.Command))
+                {
+                    prefix ??= ctx.HelpBuilder.GetUsage(ctx.Command, includeSuffixes: false);
+                    ctx.HelpBuilder.WriteHeading(null, $"{prefix} {synopsis}", ctx.Output);
+                }
+
                 return true;
             };
+
+        /// <summary>
+        /// Gets one usage fragment for each visible constraint that applies to <paramref name="command"/>,
+        /// for example <c>(--json | --yaml)</c>. The default usage section writes each fragment on its own usage line after the command path.
+        /// </summary>
+        /// <param name="command">The command for which help is written.</param>
+        public static IEnumerable<string> GetConstraintSynopses(Command command)
+            => ConstraintHelp.GetSynopses(command ?? throw new ArgumentNullException(nameof(command)));
+
+        /// <summary>
+        /// Gets sentences that describe every visible constraint that involves <paramref name="symbol"/>,
+        /// for example <c>Cannot be used with --yaml.</c> The default rows add this text after the description.
+        /// </summary>
+        /// <param name="symbol">The option or argument being described.</param>
+        /// <param name="command">The command for which help is written.</param>
+        public static string GetConstraintDescription(Symbol symbol, Command command)
+            => ConstraintHelp.GetDescription(
+                symbol ?? throw new ArgumentNullException(nameof(symbol)),
+                command ?? throw new ArgumentNullException(nameof(command)));
 
         ///  <summary>
         /// Writes a help section describing a command's arguments.

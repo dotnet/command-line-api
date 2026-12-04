@@ -26,7 +26,10 @@ namespace System.CommandLine
             _symbols = ValidateSymbols(kind, symbols);
         }
 
-        internal ConstraintKind Kind { get; }
+        /// <summary>
+        /// Gets the kind of relationship that this constraint describes.
+        /// </summary>
+        public ConstraintKind Kind { get; }
 
         /// <summary>
         /// Gets the symbol that owns this constraint, or <see langword="null"/> if it has not been added to a symbol.
@@ -54,7 +57,10 @@ namespace System.CommandLine
         /// </summary>
         public Func<ConstraintViolation, string>? ErrorMessageFactory { get; set; }
 
-        internal string? ConditionDisplay { get; private set; }
+        /// <summary>
+        /// Gets the text that describes the value condition set by a <c>When</c> method, or <see langword="null"/> if the constraint has no condition.
+        /// </summary>
+        public string? ConditionDisplay { get; private set; }
 
         internal bool HasCondition => _condition is not null;
 
@@ -331,15 +337,26 @@ namespace System.CommandLine
         }
     }
 
-    internal enum ConstraintKind
+    /// <summary>
+    /// The kind of relationship that a <see cref="Constraint"/> describes.
+    /// </summary>
+    public enum ConstraintKind
     {
+        /// <summary>None of the referenced symbols can be used when the owner is active.</summary>
         ConflictsWith,
+        /// <summary>All of the referenced symbols are required when the owner is active.</summary>
         Requires,
+        /// <summary>At least one of the referenced symbols is required when the owner is active.</summary>
         RequiresAny,
+        /// <summary>The owner must be the only option or argument specified.</summary>
         Exclusive,
+        /// <summary>At most one of the referenced symbols can be used.</summary>
         MutuallyExclusive,
+        /// <summary>Exactly one of the referenced symbols must be used.</summary>
         ExactlyOne,
+        /// <summary>At least one of the referenced symbols must be used.</summary>
         AtLeastOne,
+        /// <summary>Either all or none of the referenced symbols must be used.</summary>
         AllOrNone
     }
 }

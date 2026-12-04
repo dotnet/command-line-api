@@ -267,6 +267,146 @@ namespace System.CommandLine.Parsing
             }
         }
 
+        /// <summary>
+        /// Gets the option names and aliases that completions should leave out because using them would violate a visible constraint.
+        /// </summary>
+        /// <returns><see langword="null"/> if nothing is excluded.</returns>
+        internal static HashSet<string>? GetCompletionExclusions(SymbolResultTree tree, CommandResult innermostCommandResult, out bool excludeAll)
+        {
+            excludeAll = false;
+            HashSet<Option>? blocked = null;
+
+            var specified = new HashSet<Symbol>();
+            foreach (KeyValuePair<Symbol, SymbolResult> pair in tree)
+            {
+                if (pair.Value is OptionResult or ArgumentResult && IsSpecified(pair.Value))
+                {
+                    specified.Add(pair.Key);
+                }
+            }
+
+            var candidates = new List<Option>();
+            bool innermost = true;
+            for (CommandResult? commandResult = innermostCommandResult; commandResult is not null; commandResult = commandResult.Parent as CommandResult)
+            {
+                Command command = commandResult.Command;
+
+                if (command.HasConstraints)
+                {
+                    foreach (Constraint constraint in command.Constraints)
+                    {
+                        ApplyActive(constraint, commandResult);
+                    }
+                }
+
+                if (command.HasOptions)
+                {
+                    foreach (Option option in command.Options)
+                    {
+                        if (innermost || option.Recursive)
+                        {
+                            candidates.Add(option);
+                        }
+                    }
+                }
+
+                innermost = false;
+            }
+
+            foreach (Symbol symbol in specified)
+            {
+                if (symbol.HasConstraints && tree.TryGetValue(symbol, out SymbolResult? ownerResult))
+                {
+                    foreach (Constraint constraint in symbol.Constraints)
+                    {
+                        if (constraint.Kind == ConstraintKind.Exclusive && !constraint.Hidden && constraint.IsConditionMet(ownerResult))
+                        {
+                            excludeAll = true;
+                            return null;
+                        }
+
+                        ApplyActive(constraint, ownerResult);
+                    }
+                }
+            }
+
+            foreach (Option candidate in candidates)
+            {
+                if (!candidate.HasConstraints || specified.Contains(candidate))
+                {
+                    continue;
+                }
+
+                foreach (Constraint constraint in candidate.Constraints)
+                {
+                    if (constraint.Hidden || constraint.ConditionDisplay is not null)
+                    {
+                        continue;
+                    }
+
+                    bool conflicts = constraint.Kind switch
+                    {
+                        ConstraintKind.ConflictsWith => constraint.Symbols.Any(s => specified.Contains(s) || (s is Command && tree.ContainsKey(s))),
+                        ConstraintKind.Exclusive => specified.Count > 0,
+                        _ => false
+                    };
+
+                    if (conflicts)
+                    {
+                        (blocked ??= new()).Add(candidate);
+                    }
+                }
+            }
+
+            if (blocked is null)
+            {
+                return null;
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Option option in blocked)
+            {
+                names.Add(option.Name);
+                names.UnionWith(option.Aliases);
+                if (option is Flag flag)
+                {
+                    names.UnionWith(flag.NegatedAliases);
+                }
+            }
+
+            return names;
+
+            void ApplyActive(Constraint constraint, SymbolResult ownerResult)
+            {
+                if (constraint.Hidden || !constraint.IsConditionMet(ownerResult))
+                {
+                    return;
+                }
+
+                switch (constraint.Kind)
+                {
+                    case ConstraintKind.ConflictsWith:
+                        Block(constraint.Symbols);
+                        break;
+
+                    case ConstraintKind.MutuallyExclusive or ConstraintKind.ExactlyOne when constraint.Symbols.Any(specified.Contains):
+                        Block(constraint.Symbols.Where(s => !specified.Contains(s)));
+                        break;
+                }
+            }
+
+            void Block(IEnumerable<Symbol> symbols)
+            {
+                foreach (Symbol symbol in symbols)
+                {
+                    if (symbol is Option option)
+                    {
+                        (blocked ??= new()).Add(option);
+                    }
+                }
+            }
+        }
+
         private static bool IsAncestorOrSelf(CommandResult candidate, CommandResult commandResult)
         {
             for (CommandResult? current = commandResult; current is not null; current = current.Parent as CommandResult)

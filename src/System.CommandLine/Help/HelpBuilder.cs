@@ -115,7 +115,9 @@ namespace System.CommandLine.Help
             Write(new HelpContext(this, command, writer));
         }
 
-        private string GetUsage(Command command)
+        private string GetUsage(Command command) => GetUsage(command, includeSuffixes: true);
+
+        private string GetUsage(Command command, bool includeSuffixes)
         {
             return string.Join(" ", GetUsageParts().Where(x => !string.IsNullOrWhiteSpace(x)));
 
@@ -141,6 +143,11 @@ namespace System.CommandLine.Help
                     {
                         yield return FormatArgumentUsage(parentCommand.Arguments);
                     }
+                }
+
+                if (!includeSuffixes)
+                {
+                    yield break;
                 }
 
                 var hasCommandWithHelp = command.Subcommands.Any(x => !x.Hidden);
@@ -440,7 +447,11 @@ namespace System.CommandLine.Help
                     ? GetOptionOrCommandDefaultValue()
                     : string.Empty;
 
-                var secondColumnText = $"{symbolDescription} {defaultValueDescription}".Trim();
+                var constraintDescription = customizedSymbolDescription is null && symbol is Option
+                    ? Default.GetConstraintDescription(symbol, context.Command)
+                    : string.Empty;
+
+                var secondColumnText = string.Join(" ", new[] { symbolDescription, defaultValueDescription, constraintDescription }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }
@@ -459,7 +470,11 @@ namespace System.CommandLine.Help
                         ? $"[{GetArgumentDefaultValue(context.Command, argument, true, context)}]"
                         : "";
 
-                var secondColumnText = $"{argumentDescription} {defaultValueDescription}".Trim();
+                var constraintDescription = customization?.GetSecondColumn is null
+                    ? Default.GetConstraintDescription(argument, context.Command)
+                    : string.Empty;
+
+                var secondColumnText = string.Join(" ", new[] { argumentDescription, defaultValueDescription, constraintDescription }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }

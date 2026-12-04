@@ -829,4 +829,93 @@ public class ConstraintTests
             Messages(result).Should().Equal(expected);
         }
     }
+
+    public class Completions
+    {
+        private static string[] Labels(Command command, string commandLine)
+            => command.Parse(commandLine).GetCompletions().Select(c => c.Label).ToArray();
+
+        [Fact]
+        public void Mutually_exclusive_members_are_hidden_after_one_is_specified()
+        {
+            var json = new Flag("--json");
+            var yaml = new Flag("--yaml");
+            var other = new Flag("--other");
+            var command = new RootCommand { json, yaml, other };
+            command.ExactlyOne(json, yaml);
+
+            Labels(command, "--json ").Should().NotContain("--yaml").And.Contain("--other");
+            Labels(command, "").Should().Contain(new[] { "--json", "--yaml" });
+        }
+
+        [Fact]
+        public void Conflicting_options_are_hidden_in_both_directions()
+        {
+            var verbose = new Flag("--verbose");
+            var quiet = new Flag("--quiet");
+            var command = new RootCommand { verbose, quiet };
+            verbose.ConflictsWith(quiet);
+
+            Labels(command, "--verbose ").Should().NotContain("--quiet");
+            Labels(command, "--quiet ").Should().NotContain("--verbose");
+        }
+
+        [Fact]
+        public void Negated_aliases_of_conflicting_flags_are_hidden()
+        {
+            var color = new Flag("--color").AddNegatedAlias();
+            var plain = new Flag("--plain");
+            var command = new RootCommand { color, plain };
+            plain.ConflictsWith(color);
+
+            Labels(command, "--plain ").Should().NotContain(new[] { "--color", "--no-color" });
+        }
+
+        [Fact]
+        public void Nothing_is_offered_after_an_exclusive_option()
+        {
+            var list = new Flag("--list");
+            var other = new Flag("--other");
+            var command = new RootCommand { list, other };
+            list.Exclusive();
+
+            Labels(command, "--list ").Should().BeEmpty();
+            Labels(command, "--other ").Should().NotContain("--list");
+        }
+
+        [Fact]
+        public void Conditional_conflicts_apply_only_when_the_condition_is_met()
+        {
+            var format = new Option<string>("--format");
+            var output = new Option<string>("--output");
+            var command = new RootCommand { format, output };
+            format.ConflictsWith(output).When("stdout");
+
+            Labels(command, "--format stdout ").Should().NotContain("--output");
+            Labels(command, "--format file ").Should().Contain("--output");
+        }
+
+        [Fact]
+        public void Hidden_constraints_do_not_affect_completions()
+        {
+            var a = new Flag("--a");
+            var b = new Flag("--b");
+            var command = new RootCommand { a, b };
+            a.ConflictsWith(b).Hidden = true;
+
+            Labels(command, "--a ").Should().Contain("--b");
+        }
+
+        [Fact]
+        public void Recursive_conflicts_apply_in_subcommands()
+        {
+            var verbose = new Flag("--verbose") { Recursive = true };
+            var quiet = new Flag("--quiet") { Recursive = true };
+            verbose.ConflictsWith(quiet);
+            var sub = new Command("sub");
+            var command = new RootCommand { verbose, quiet, sub };
+
+            Labels(command, "--verbose sub ").Should().NotContain("--quiet");
+        }
+    }
 }
