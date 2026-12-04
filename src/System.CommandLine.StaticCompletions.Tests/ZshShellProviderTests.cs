@@ -123,4 +123,13 @@ public class ZshShellProviderTests(ITestOutputHelper log)
         command.OptionsConflictWithSubcommands = true;
         await _provider.Verify(command, log);
     }
+
+    [Fact]
+    public async Task SubcommandConflictsEscapeGlobCharacters()
+    {
+        var plus = new Option<string>("--c++", "-?");
+        var sub = new Command("sub", "Conflicts with --c++.");
+        sub.ConflictsWith(plus);
+        await _provider.Verify(new Command("mycommand") { plus, sub }, log);
+    }
 }

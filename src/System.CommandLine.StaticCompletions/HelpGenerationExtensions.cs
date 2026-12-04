@@ -156,6 +156,13 @@ public static class HelpExtensions
 
     public static bool IsUpperCaseSingleCharacterFlag(this string name) => name.Length == 2 && char.IsUpper(name[1]);
 
+    /// <summary>
+    /// Builds a regular expression that matches a command-line token naming one of <paramref name="names"/>,
+    /// either on its own (<c>--format</c>) or with an attached value (<c>--format=json</c>, <c>--format:json</c>).
+    /// </summary>
+    internal static string OptionTokenRegex(IEnumerable<string> names)
+        => "^(?:" + string.Join("|", names.Select(Text.RegularExpressions.Regex.Escape)) + ")(?:[=:].*)?$";
+
     public static bool IsLongAlias(this string name) => name.Length > 2 && name[0] == '-' && name[1] == '-';
     public static bool IsShortAlias(this string name) => name.Length == 2 && name[0] == '-' && char.IsAsciiLetter(name[1]);
 

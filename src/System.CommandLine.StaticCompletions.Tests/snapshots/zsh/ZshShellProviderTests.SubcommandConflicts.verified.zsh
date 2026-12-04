@@ -50,7 +50,7 @@ _mycommand_commands() {
     local commands; commands=(
         'other:No conflicts.' \
     )
-    (( ${words[(Ie)--all]} || ${words[(Ie)-a]} )) || commands+=('sub:Conflicts with --all.')
+    (( ${words[(I)--all(|[=:]*)]} || ${words[(I)-a(|[=:]*)]} )) || commands+=('sub:Conflicts with --all.')
     _describe -t commands 'mycommand commands' commands "$@"
 }
 

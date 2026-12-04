@@ -22,14 +22,14 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
     switch ($command) {
         'mycommand' {
             $staticCompletions = @(
-                if (-not ($commandElements | Where-Object { $_.Extent.Text -cin @('--yaml', '--raw') })) {
+                if (-not ($commandElements | Where-Object { $_.Extent.Text -cmatch '^(?:--yaml|--raw)(?:[=:].*)?$' })) {
                     [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, "--json")
                     [CompletionResult]::new('--json', '-j', [CompletionResultType]::ParameterName, "--json")
                 }
-                if (-not ($commandElements | Where-Object { $_.Extent.Text -cin @('--json', '-j') })) {
+                if (-not ($commandElements | Where-Object { $_.Extent.Text -cmatch '^(?:--json|-j)(?:[=:].*)?$' })) {
                     [CompletionResult]::new('--yaml', '--yaml', [CompletionResultType]::ParameterName, "--yaml")
                 }
-                if (-not ($commandElements | Where-Object { $_.Extent.Text -cin @('--json', '-j') })) {
+                if (-not ($commandElements | Where-Object { $_.Extent.Text -cmatch '^(?:--json|-j)(?:[=:].*)?$' })) {
                     [CompletionResult]::new('--raw', '--raw', [CompletionResultType]::ParameterName, "--raw")
                 }
                 [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, "--format")

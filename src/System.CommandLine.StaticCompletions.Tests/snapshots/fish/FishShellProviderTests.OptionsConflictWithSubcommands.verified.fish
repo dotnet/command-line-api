@@ -19,7 +19,7 @@ function _mycommand
     
     switch $state
         case 0
-            if not contains -- '--all' $tokens
+            if not string match -qr -- '^(?:--all)(?:[=:].*)?$' $tokens
                 printf '%s\t%s\n' 'sub' 'A subcommand.'
             end
             printf '%s\n' '--all'

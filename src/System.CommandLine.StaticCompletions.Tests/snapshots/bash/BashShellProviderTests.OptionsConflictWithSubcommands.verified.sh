@@ -6,7 +6,7 @@ _mycommand() {
     COMPREPLY=()
     
     opts="--all --verbose" 
-    [[ " ${COMP_WORDS[*]} " == *" --all "* ]] || opts="$opts sub" 
+    [[ " ${COMP_WORDS[*]} " == *" --all"[\ =:]* ]] || opts="$opts sub" 
     
     if [[ $COMP_CWORD == "1" ]]; then
         COMPREPLY=( $(compgen -W "$opts" -- "$cur") )

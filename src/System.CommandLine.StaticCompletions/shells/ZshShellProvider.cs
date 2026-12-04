@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CodeDom.Compiler;
+using System.Text;
 using System.CommandLine.StaticCompletions.Resources;
 
 namespace System.CommandLine.StaticCompletions.Shells;
@@ -274,8 +275,9 @@ fi
             var conflicts = subcommandConflicts[subcommand];
             if (conflicts.Length > 0)
             {
-                // offer the subcommand only when no conflicting option is already on the line
-                var seen = string.Join(" || ", conflicts.Select(c => $"${{words[(Ie){c}]}}"));
+                // offer the subcommand only when no conflicting option is already on the line,
+                // on its own or with an attached value ('--name=value' or '--name:value')
+                var seen = string.Join(" || ", conflicts.Select(c => $"${{words[(I){ZshGlobEscape(c)}(|[=:]*)]}}"));
                 writer.WriteLine($"(( {seen} )) || commands+=('{subcommand.Name}:{SanitizeHelp(subcommand.Description)}')");
             }
         }
@@ -290,6 +292,21 @@ fi
             var pathToSubcommand = AppendCommandToPath(pathToThisCommand, subcommand);
             GenerateSubcommandHandlers(pathToSubcommand, subcommand, writer);
         }
+    }
+
+    // Escapes zsh glob characters so that an option name matches itself literally inside a subscript pattern.
+    private static string ZshGlobEscape(string s)
+    {
+        var builder = new StringBuilder(s.Length);
+        foreach (var ch in s)
+        {
+            if ("\\?*[]()|<>~^#'\"$`".IndexOf(ch) >= 0)
+            {
+                builder.Append('\\');
+            }
+            builder.Append(ch);
+        }
+        return builder.ToString();
     }
 
     private static string SanitizeHelp(string? s) =>

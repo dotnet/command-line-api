@@ -328,7 +328,7 @@ public class FishShellProvider : IShellProvider
                 if (subConflicts.Length > 0)
                 {
                     // leave the subcommand out when a conflicting option is already on the line
-                    writer.WriteLine($"if {string.Join("; and ", subConflicts.Select(c => $"not contains -- {FishEscape(c)} $tokens"))}");
+                    writer.WriteLine($"if {NoneOnLine(subConflicts)}");
                     writer.Indent++;
                     WriteCandidate(writer, sub.Name, SanitizeDescription(sub.Description));
                     writer.Indent--;
@@ -348,7 +348,7 @@ public class FishShellProvider : IShellProvider
                 if (conflicts.Length > 0)
                 {
                     // leave the option out when a conflicting option is already on the line
-                    writer.WriteLine($"if {string.Join("; and ", conflicts.Select(c => $"not contains -- {FishEscape(c)} $tokens"))}");
+                    writer.WriteLine($"if {NoneOnLine(conflicts)}");
                     writer.Indent++;
                 }
 
@@ -421,6 +421,11 @@ public class FishShellProvider : IShellProvider
     /// Escape a string for use in a fish single-quoted string.
     /// Fish single-quoted strings support \' and \\ as escape sequences.
     /// </summary>
+    // A fish condition that is true when none of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string NoneOnLine(string[] names)
+        => $"not string match -qr -- {FishEscape(HelpExtensions.OptionTokenRegex(names))} $tokens";
+
     internal static string FishEscape(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "''";

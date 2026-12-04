@@ -168,6 +168,11 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
 
     }
 
+    // A PowerShell 'if' opening that is true when none of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string NoneOnLine(string[] names)
+        => $"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cmatch '{HelpExtensions.OptionTokenRegex(names).Replace("'", "''")}' }})) {{";
+
     /// <summary>
     /// Generate completions for the statically-known options, arguments, and subcommands of a given command.
     /// </summary>
@@ -185,8 +190,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             else
             {
                 // offer the option only when no conflicting option is already on the line
-                var names = string.Join(", ", conflicts.Select(c => $"'{c}'"));
-                completions.Add($"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cin @({names}) }})) {{");
+                completions.Add(NoneOnLine(conflicts));
                 completions.AddRange(GenerateOptionNameCompletions(option).Select(c => "    " + c));
                 completions.Add("}");
             }
@@ -214,8 +218,7 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             else
             {
                 // offer the subcommand only when no conflicting option is already on the line
-                var names = string.Join(", ", conflicts.Select(c => $"'{c}'"));
-                completions.Add($"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cin @({names}) }})) {{");
+                completions.Add(NoneOnLine(conflicts));
                 completions.AddRange(subcommandCompletions.Select(c => "    " + c));
                 completions.Add("}");
             }

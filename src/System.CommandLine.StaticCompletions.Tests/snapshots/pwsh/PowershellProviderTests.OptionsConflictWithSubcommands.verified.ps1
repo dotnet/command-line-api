@@ -24,7 +24,7 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
             $staticCompletions = @(
                 [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, "--all")
                 [CompletionResult]::new('--verbose', '--verbose', [CompletionResultType]::ParameterName, "--verbose")
-                if (-not ($commandElements | Where-Object { $_.Extent.Text -cin @('--all') })) {
+                if (-not ($commandElements | Where-Object { $_.Extent.Text -cmatch '^(?:--all)(?:[=:].*)?$' })) {
                     [CompletionResult]::new('sub', 'sub', [CompletionResultType]::ParameterValue, "A subcommand.")
                 }
             )

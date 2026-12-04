@@ -21,7 +21,7 @@ function _mycommand
     
     switch $state
         case 0
-            if not contains -- '--all' $tokens; and not contains -- '-a' $tokens
+            if not string match -qr -- '^(?:--all|-a)(?:[=:].*)?$' $tokens
                 printf '%s\t%s\n' 'sub' 'Conflicts with --all.'
             end
             printf '%s\t%s\n' 'other' 'No conflicts.'

@@ -25,7 +25,7 @@ Register-ArgumentCompleter -Native -CommandName 'mycommand' -ScriptBlock {
                 [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, "--all")
                 [CompletionResult]::new('--all', '-a', [CompletionResultType]::ParameterName, "--all")
                 [CompletionResult]::new('--keep', '--keep', [CompletionResultType]::ParameterName, "--keep")
-                if (-not ($commandElements | Where-Object { $_.Extent.Text -cin @('--all', '-a') })) {
+                if (-not ($commandElements | Where-Object { $_.Extent.Text -cmatch '^(?:--all|-a)(?:[=:].*)?$' })) {
                     [CompletionResult]::new('sub', 'sub', [CompletionResultType]::ParameterValue, "Conflicts with --all.")
                 }
                 [CompletionResult]::new('other', 'other', [CompletionResultType]::ParameterValue, "No conflicts.")

@@ -47,14 +47,14 @@ function _mycommand
     
     switch $state
         case 0
-            if not contains -- '--yaml' $tokens; and not contains -- '--raw' $tokens
+            if not string match -qr -- '^(?:--yaml|--raw)(?:[=:].*)?$' $tokens
                 printf '%s\n' '--json'
                 printf '%s\n' '-j'
             end
-            if not contains -- '--json' $tokens; and not contains -- '-j' $tokens
+            if not string match -qr -- '^(?:--json|-j)(?:[=:].*)?$' $tokens
                 printf '%s\n' '--yaml'
             end
-            if not contains -- '--json' $tokens; and not contains -- '-j' $tokens
+            if not string match -qr -- '^(?:--json|-j)(?:[=:].*)?$' $tokens
                 printf '%s\n' '--raw'
             end
             printf '%s\n' '--format'

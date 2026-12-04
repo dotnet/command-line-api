@@ -40,7 +40,7 @@ _mycommand() {
 (( $+functions[_mycommand_commands] )) ||
 _mycommand_commands() {
     local commands; commands=()
-    (( ${words[(Ie)--all]} )) || commands+=('sub:A subcommand.')
+    (( ${words[(I)--all(|[=:]*)]} )) || commands+=('sub:A subcommand.')
     _describe -t commands 'mycommand commands' commands "$@"
 }
 

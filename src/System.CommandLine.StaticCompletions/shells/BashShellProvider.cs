@@ -72,8 +72,7 @@ public class BashShellProvider : IShellProvider
             if (conflicts.Length > 0)
             {
                 // offer the subcommand only when no conflicting option is already on the line
-                var seen = string.Join(" || ", conflicts.Select(c => "\" ${COMP_WORDS[*]} \" == *\" " + c + " \"*"));
-                writer.WriteLine($"""[[ {seen} ]] || opts="$opts {subcommand.Name}" """);
+                writer.WriteLine($"""[[ {AnyOnLine(conflicts)} ]] || opts="$opts {subcommand.Name}" """);
             }
         }
         foreach (var option in visibleOptions)
@@ -82,8 +81,7 @@ public class BashShellProvider : IShellProvider
             if (conflicts.Length > 0)
             {
                 // offer the option only when no conflicting option is already on the line
-                var seen = string.Join(" || ", conflicts.Select(c => "\" ${COMP_WORDS[*]} \" == *\" " + c + " \"*"));
-                writer.WriteLine($"""[[ {seen} ]] || opts="$opts {option.Name}" """);
+                writer.WriteLine($"""[[ {AnyOnLine(conflicts)} ]] || opts="$opts {option.Name}" """);
             }
         }
         foreach (var positionalArgumentCompletion in positionalArgumentCompletions)
@@ -243,4 +241,9 @@ public class BashShellProvider : IShellProvider
                 ;;
                 """;
     }
+
+    // A bash test that is true when any of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string AnyOnLine(string[] names)
+        => string.Join(" || ", names.Select(c => "\" ${COMP_WORDS[*]} \" == *\" " + c + "\"[\\ =:]*"));
 }
