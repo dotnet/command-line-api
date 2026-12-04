@@ -641,6 +641,17 @@ namespace System.CommandLine.Tests
             result.GetValue(option).Should().BeNull();
         }
 
+        [Fact]
+        public void Final_optional_occurrence_without_a_converter_can_have_no_value()
+        {
+            var option = new Option<object>("--value") { Arity = ArgumentArity.ZeroOrOne };
+
+            var result = new RootCommand { option }.Parse("--value ignored --value");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().BeNull();
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
