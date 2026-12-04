@@ -62,6 +62,13 @@
   public static class CompletionSourceExtensions
     public static System.Void Add(this System.Collections.Generic.List<System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem>>> completionSources, System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.String>> completionsDelegate)
     public static System.Void Add(this System.Collections.Generic.List<System.Func<System.CommandLine.Completions.CompletionContext,System.Collections.Generic.IEnumerable<System.CommandLine.Completions.CompletionItem>>> completionSources, System.String[] completions)
+  public class CountingFlag : CountingFlag<System.Int32>
+    .ctor(System.String name, System.String[] aliases)
+  public class CountingFlag<T> : Option<T>
+    .ctor(System.String name, System.String[] aliases)
+    public ArgumentArity Arity { get; set; }
+    public Func<System.CommandLine.Parsing.ArgumentResult,T> CustomParser { get; set; }
+    public Func<System.CommandLine.Parsing.ArgumentResult,T> DefaultValueFactory { get; set; }
   public class DiagramDirective : Directive
     .ctor()
     public System.CommandLine.Invocation.CommandLineAction Action { get; set; }
@@ -73,6 +80,14 @@
   public class EnvironmentVariablesDirective : Directive
     .ctor()
     public System.CommandLine.Invocation.CommandLineAction Action { get; set; }
+  public class Flag : Option<System.Boolean>
+    .ctor(System.String name, System.String[] aliases)
+    public ArgumentArity Arity { get; set; }
+    public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> CustomParser { get; set; }
+    public System.Boolean DefaultValue { get; set; }
+    public System.Func<System.CommandLine.Parsing.ArgumentResult,System.Boolean> DefaultValueFactory { get; set; }
+    public System.Collections.Generic.ICollection<System.String> NegatedAliases { get; }
+    public Flag AddNegatedAlias()
   public class InvocationConfiguration
     .ctor()
     public System.Boolean EnableDefaultExceptionHandler { get; set; }

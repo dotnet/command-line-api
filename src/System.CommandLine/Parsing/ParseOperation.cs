@@ -244,6 +244,10 @@ namespace System.CommandLine.Parsing
             }
 
             optionResult.IdentifierTokenCount++;
+            if (option is Flag flag)
+            {
+                optionResult.FlagValue = flag.GetValueForAlias(CurrentToken.Value);
+            }
 
             Advance();
 

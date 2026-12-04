@@ -123,6 +123,9 @@
   <data name="OptionExpectsOneArgument" xml:space="preserve">
     <value>Option '{0}' expects a single argument but {1} were provided.</value>
   </data>
+  <data name="FlagDoesNotAcceptArgument" xml:space="preserve">
+    <value>Flag '{0}' does not accept an argument. Specify the flag without a value.</value>
+  </data>
   <data name="FileDoesNotExist" xml:space="preserve">
     <value>File does not exist: '{0}'.</value>
   </data>

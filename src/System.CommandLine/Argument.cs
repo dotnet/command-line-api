@@ -17,6 +17,7 @@ namespace System.CommandLine
         private ArgumentArity _arity;
         private TryConvertArgument? _convertArguments;
         private List<Func<CompletionContext, IEnumerable<CompletionItem>>>? _completionSources = null;
+        private bool _suppressDefaultCompletionSources;
         private List<Action<ArgumentResult>>? _validators = null;
 
         /// <summary>
@@ -93,7 +94,11 @@ namespace System.CommandLine
                 if (_completionSources is null)
                 {
                     Type? valueType = ValueType;
-                    if (IsBoolean())
+                    if (_suppressDefaultCompletionSources)
+                    {
+                        _completionSources = new();
+                    }
+                    else if (IsBoolean())
                     {
                         _completionSources = new ()
                         {
@@ -119,6 +124,19 @@ namespace System.CommandLine
 
                 return _completionSources;
             }
+        }
+
+        /// <summary>
+        /// Starts the completion sources as an empty list instead of the value type defaults.
+        /// </summary>
+        /// <remarks>
+        /// Zero-arity flags accept no values, so the bool and enum value completions do not apply.
+        /// This avoids creating the default list only to clear it.
+        /// </remarks>
+        internal void SuppressDefaultCompletionSources()
+        {
+            _completionSources?.Clear();
+            _suppressDefaultCompletionSources = true;
         }
 
         /// <summary>

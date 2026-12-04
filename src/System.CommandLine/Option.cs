@@ -66,7 +66,7 @@ namespace System.CommandLine
         /// <summary>
         /// Gets or sets the arity of the option.
         /// </summary>
-        public ArgumentArity Arity
+        public virtual ArgumentArity Arity
         {
             get => Argument.Arity;
             set => Argument.Arity = value;
@@ -111,6 +111,8 @@ namespace System.CommandLine
 
         internal virtual bool Greedy
             => Argument.Arity.MinimumNumberOfValues > 0 && Argument.ValueType != typeof(bool);
+
+        internal virtual bool IsFlag => false;
 
         /// <summary>
         /// Indicates whether the option is required when its parent command is invoked.
