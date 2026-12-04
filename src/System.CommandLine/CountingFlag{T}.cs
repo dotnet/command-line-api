@@ -29,7 +29,7 @@ namespace System.CommandLine
             base.Arity = ArgumentArity.Zero;
             base.DefaultValueFactory = _parseCount;
             base.CustomParser = _parseCount;
-            CompletionSources.Clear();
+            Argument.SuppressDefaultCompletionSources();
         }
 
         internal sealed override bool IsFlag => true;

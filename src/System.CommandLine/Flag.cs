@@ -16,7 +16,7 @@ namespace System.CommandLine
     /// </remarks>
     public sealed class Flag : Option<bool>
     {
-        private readonly NegatedAliasCollection _negatedAliases;
+        private NegatedAliasCollection? _negatedAliases;
         private readonly Func<ArgumentResult, bool> _defaultValueFactory;
         private bool _defaultValue;
 
@@ -27,17 +27,16 @@ namespace System.CommandLine
         /// <param name="aliases">Optional aliases for the flag.</param>
         public Flag(string name, params string[] aliases) : base(name, aliases)
         {
-            _negatedAliases = new(this);
             _defaultValueFactory = _ => _defaultValue;
             base.Arity = ArgumentArity.Zero;
             base.DefaultValueFactory = _defaultValueFactory;
-            CompletionSources.Clear();
+            Argument.SuppressDefaultCompletionSources();
         }
 
         /// <summary>
         /// Gets the aliases that specify <see langword="false"/> for this flag.
         /// </summary>
-        public ICollection<string> NegatedAliases => _negatedAliases;
+        public ICollection<string> NegatedAliases => _negatedAliases ??= new(this);
 
         /// <summary>
         /// Adds a negated alias using <c>--no-</c> followed by <see cref="Symbol.Name"/> without leading dashes or slashes.
@@ -66,7 +65,7 @@ namespace System.CommandLine
             set => _defaultValue = value;
         }
 
-        internal bool GetValueForAlias(string alias) => !_negatedAliases.Contains(alias);
+        internal bool GetValueForAlias(string alias) => _negatedAliases is null || !_negatedAliases.Contains(alias);
 
         internal override bool IsFlag => true;
 
