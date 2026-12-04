@@ -8,6 +8,24 @@ namespace System.CommandLine.Tests
 {
     public class GlobalOptionTests
     {
+        [Theory]
+        [InlineData("--global 1 child --global 2", 2)]
+        [InlineData("child --global 2 --global 1", 1)]
+        public void Recursive_single_value_option_uses_the_last_occurrence(string commandLine, int expectedValue)
+        {
+            var option = new Option<int>("--global") { Recursive = true };
+            var child = new Command("child");
+            var root = new RootCommand { option, child };
+
+            var result = root.Parse(commandLine);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().Be(expectedValue);
+            result.RootCommandResult.GetValue(option).Should().Be(expectedValue);
+            result.CommandResult.GetValue(option).Should().Be(expectedValue);
+            result.GetResult(option).IdentifierTokenCount.Should().Be(2);
+        }
+
         [Fact]
         public void Global_options_appear_in_options_list_of_symbols_they_are_directly_added_to()
         {

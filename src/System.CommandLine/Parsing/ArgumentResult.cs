@@ -30,6 +30,8 @@ namespace System.CommandLine.Parsing
 
         internal bool ArgumentLimitReached => Argument.Arity.MaximumNumberOfValues == (_tokens?.Count ?? 0);
 
+        internal void ClearTokens() => _tokens?.Clear();
+
         public bool Implicit { get; private set; }
 
         internal ArgumentConversionResult GetArgumentConversionResult()
@@ -194,7 +196,7 @@ namespace System.CommandLine.Parsing
             {
                 return Argument.Arity.MaximumNumberOfValues switch
                 {
-                    1 when _tokens is null => ArgumentConversionResult.None(this),
+                    1 when _tokens is null or { Count: 0 } => ArgumentConversionResult.None(this),
                     1 when _tokens is not null => ArgumentConversionResult.Success(this, _tokens[0]),
                     _ => ArgumentConversionResult.Success(this, Tokens)
                 };

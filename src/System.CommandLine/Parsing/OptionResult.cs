@@ -9,6 +9,10 @@ namespace System.CommandLine.Parsing
     /// <summary>
     /// Represents a result produced when parsing an <see cref="Option" />.
     /// </summary>
+    /// <remarks>
+    /// <see cref="SymbolResult.Tokens"/> contains argument tokens from all occurrences of the option.
+    /// For an option that accepts at most one value, only the final occurrence determines the parsed value.
+    /// </remarks>
     public sealed class OptionResult : SymbolResult
     {
         internal OptionResult(
@@ -55,7 +59,7 @@ namespace System.CommandLine.Parsing
             GetResult(Option.Argument)!.GetValueOrDefault<T>();
 
         internal bool IsArgumentLimitReached
-            => Option.Argument.Arity.MaximumNumberOfValues == (Implicit ? Tokens.Count - 1 : Tokens.Count);
+            => Option.Argument.Arity.MaximumNumberOfValues == (Implicit ? Tokens.Count - 1 : GetResult(Option.Argument)!.Tokens.Count);
 
         internal ArgumentConversionResult ArgumentConversionResult
             => GetResult(Option.Argument)!.GetArgumentConversionResult();
@@ -67,7 +71,7 @@ namespace System.CommandLine.Parsing
                 return true;
             }
 
-            return Tokens.Count is 0 &&
+            return argumentResult.Tokens.Count is 0 &&
                    Option.Arity is { MinimumNumberOfValues: 0, MaximumNumberOfValues: > 0 } &&
                    !argumentResult.Argument.IsBoolean();
         }
