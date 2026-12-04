@@ -49,8 +49,9 @@ namespace System.CommandLine.Parsing
                 }
             }
 
-            foreach (SymbolResult result in tree.Values.ToArray())
+            foreach (KeyValuePair<Symbol, SymbolResult> pair in tree)
             {
+                SymbolResult result = pair.Value;
                 Symbol? owner = result switch
                 {
                     OptionResult optionResult => optionResult.Option,
@@ -271,10 +272,52 @@ namespace System.CommandLine.Parsing
         /// Gets the option names and aliases that completions should leave out because using them would violate a visible constraint.
         /// </summary>
         /// <returns><see langword="null"/> if nothing is excluded.</returns>
+        private static bool AnyConstraintsInScope(SymbolResultTree tree, CommandResult innermostCommandResult)
+        {
+            bool innermost = true;
+            for (CommandResult? commandResult = innermostCommandResult; commandResult is not null; commandResult = commandResult.Parent as CommandResult)
+            {
+                Command command = commandResult.Command;
+
+                if (command.HasConstraints)
+                {
+                    return true;
+                }
+
+                if (command.HasOptions)
+                {
+                    foreach (Option option in command.Options)
+                    {
+                        if (option.HasConstraints && (innermost || option.Recursive))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                innermost = false;
+            }
+
+            foreach (KeyValuePair<Symbol, SymbolResult> pair in tree)
+            {
+                if (pair.Key.HasConstraints)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static HashSet<string>? GetCompletionExclusions(SymbolResultTree tree, CommandResult innermostCommandResult, out bool excludeAll)
         {
             excludeAll = false;
             HashSet<Option>? blocked = null;
+
+            if (!AnyConstraintsInScope(tree, innermostCommandResult))
+            {
+                return null;
+            }
 
             var specified = new HashSet<Symbol>();
             foreach (KeyValuePair<Symbol, SymbolResult> pair in tree)

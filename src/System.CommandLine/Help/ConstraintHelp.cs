@@ -6,13 +6,18 @@ using System.Linq;
 
 namespace System.CommandLine.Help
 {
-    internal static class ConstraintHelp
+    internal static partial class ConstraintHelp
     {
         /// <summary>
         /// Gets the visible constraints that apply when <paramref name="command"/> is the command being used.
         /// </summary>
         internal static List<Constraint> GetApplicableConstraints(Command command)
         {
+            if (!MayHaveApplicableConstraints(command))
+            {
+                return new List<Constraint>(0);
+            }
+
             var constraints = new List<Constraint>();
             var seen = new HashSet<Constraint>();
 
@@ -70,6 +75,9 @@ namespace System.CommandLine.Help
                 }
             }
         }
+
+        // Returns false only when no constraint can apply, so that help for apps without constraints does no extra work.
+        private static partial bool MayHaveApplicableConstraints(Command command);
 
         internal static IEnumerable<string> GetSynopses(Command command)
         {
@@ -143,17 +151,22 @@ namespace System.CommandLine.Help
 
         internal static string GetDescription(Symbol symbol, Command command)
         {
-            var sentences = new List<string>();
+            if (!MayHaveApplicableConstraints(command))
+            {
+                return string.Empty;
+            }
+
+            List<string>? sentences = null;
 
             foreach (Constraint constraint in GetApplicableConstraints(command))
             {
                 if (GetSentence(constraint, symbol) is { } sentence)
                 {
-                    sentences.Add(sentence);
+                    (sentences ??= new()).Add(sentence);
                 }
             }
 
-            return string.Join(" ", sentences);
+            return sentences is null ? string.Empty : string.Join(" ", sentences);
         }
 
         private static string? GetSentence(Constraint constraint, Symbol symbol)

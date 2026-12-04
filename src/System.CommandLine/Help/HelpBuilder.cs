@@ -117,6 +117,18 @@ namespace System.CommandLine.Help
 
         private string GetUsage(Command command) => GetUsage(command, includeSuffixes: true);
 
+        private static string JoinColumnText(string? description, string? defaultValue, string? constraints)
+        {
+            string text = string.IsNullOrWhiteSpace(defaultValue) ? description ?? string.Empty : $"{description} {defaultValue}";
+
+            if (!string.IsNullOrWhiteSpace(constraints))
+            {
+                text = string.IsNullOrWhiteSpace(text) ? constraints! : $"{text.Trim()} {constraints}";
+            }
+
+            return text.Trim();
+        }
+
         private string GetUsage(Command command, bool includeSuffixes)
         {
             return string.Join(" ", GetUsageParts().Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -451,7 +463,7 @@ namespace System.CommandLine.Help
                     ? Default.GetConstraintDescription(symbol, context.Command)
                     : string.Empty;
 
-                var secondColumnText = string.Join(" ", new[] { symbolDescription, defaultValueDescription, constraintDescription }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+                var secondColumnText = JoinColumnText(symbolDescription, defaultValueDescription, constraintDescription);
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }
@@ -474,7 +486,7 @@ namespace System.CommandLine.Help
                     ? Default.GetConstraintDescription(argument, context.Command)
                     : string.Empty;
 
-                var secondColumnText = string.Join(" ", new[] { argumentDescription, defaultValueDescription, constraintDescription }.Where(s => !string.IsNullOrWhiteSpace(s))).Trim();
+                var secondColumnText = JoinColumnText(argumentDescription, defaultValueDescription, constraintDescription);
 
                 return new TwoColumnHelpRow(firstColumnText, secondColumnText);
             }
