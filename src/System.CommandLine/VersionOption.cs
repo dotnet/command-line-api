@@ -48,16 +48,10 @@ namespace System.CommandLine
 
         private void AddValidators()
         {
-            Validators.Add(static result =>
-            {
-                if (result.Parent is CommandResult parent &&
-                    parent.Children.Any(r =>
-                                            r is not OptionResult { Option: VersionOption } &&
-                                            r is not OptionResult { Implicit: true }))
-                {
-                    result.AddError(LocalizationResources.VersionOptionCannotBeCombinedWithOtherArguments(result.IdentifierToken?.Value ?? result.Option.Name));
-                }
-            });
+            Constraint exclusive = Exclusive();
+            exclusive.Hidden = true;
+            exclusive.ErrorMessageFactory = static violation =>
+                LocalizationResources.VersionOptionCannotBeCombinedWithOtherArguments(violation.GetTypedAlias(violation.Constraint.Owner!));
         }
 
         internal override bool Greedy => false;

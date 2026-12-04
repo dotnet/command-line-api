@@ -48,6 +48,27 @@ namespace System.CommandLine
         public override Type ValueType => _argument.ValueType;
 
         /// <summary>
+        /// Adds a constraint stating that none of <paramref name="symbols"/> can be used together with this option.
+        /// </summary>
+        /// <param name="symbols">The options, arguments, or commands that conflict with this option.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> ConflictsWith(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.ConflictsWith, symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that all of <paramref name="symbols"/> are required when this option is specified.
+        /// </summary>
+        /// <param name="symbols">The options or arguments that are required.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> Requires(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.Requires, symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that at least one of <paramref name="symbols"/> is required when this option is specified.
+        /// </summary>
+        /// <param name="symbols">The options or arguments of which at least one is required.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> RequiresAny(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.RequiresAny, symbols));
+
+        /// <summary>
         /// Configures the option to accept only the specified values, and to suggest them as command line completions.
         /// </summary>
         /// <param name="values">The values that are allowed for the option.</param>

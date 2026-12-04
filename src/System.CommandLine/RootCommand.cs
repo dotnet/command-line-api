@@ -66,6 +66,17 @@ namespace System.CommandLine
         public void Add(Directive directive) => Directives.Add(directive);
 
         /// <summary>
+        /// Checks every constraint in the command tree and throws if a constraint references a symbol
+        /// that is not available from the command where the constraint applies.
+        /// </summary>
+        /// <remarks>
+        /// The same check runs during parsing when a constraint is first evaluated. Call this method in a unit test
+        /// to find problems in command paths that a test parse does not use.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">One or more constraints reference unreachable symbols.</exception>
+        public void ValidateConstraints() => Parsing.ConstraintEvaluator.ValidateTree(this);
+
+        /// <summary>
         /// The name of the currently running executable.
         /// </summary>
         /// <remarks>

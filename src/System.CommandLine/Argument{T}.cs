@@ -88,6 +88,27 @@ namespace System.CommandLine
         /// <inheritdoc />
         public override Type ValueType => typeof(T);
 
+        /// <summary>
+        /// Adds a constraint stating that none of <paramref name="symbols"/> can be used together with this argument.
+        /// </summary>
+        /// <param name="symbols">The options, arguments, or commands that conflict with this argument.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> ConflictsWith(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.ConflictsWith, symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that all of <paramref name="symbols"/> are required when this argument is specified.
+        /// </summary>
+        /// <param name="symbols">The options or arguments that are required.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> Requires(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.Requires, symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that at least one of <paramref name="symbols"/> is required when this argument is specified.
+        /// </summary>
+        /// <param name="symbols">The options or arguments of which at least one is required.</param>
+        /// <returns>The added constraint, which supports a typed value condition.</returns>
+        public new Constraint<T> RequiresAny(params Symbol[] symbols) => AddConstraint(new Constraint<T>(ConstraintKind.RequiresAny, symbols));
+
         /// <inheritdoc />
         public override bool HasDefaultValue => DefaultValueFactory is not null;
 

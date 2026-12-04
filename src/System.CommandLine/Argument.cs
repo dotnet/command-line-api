@@ -153,6 +153,12 @@ namespace System.CommandLine
         internal bool HasValidators => (_validators?.Count ?? 0) > 0;
 
         /// <summary>
+        /// Adds a constraint stating that this argument must be the only option or argument specified.
+        /// </summary>
+        /// <returns>The added constraint.</returns>
+        public Constraint Exclusive() => AddConstraint(Constraint.Exclusive());
+
+        /// <summary>
         /// Gets the default value for the argument.
         /// </summary>
         /// <returns>Returns the default value for the argument, if defined. Null otherwise.</returns>

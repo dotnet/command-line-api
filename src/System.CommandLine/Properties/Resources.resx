@@ -228,4 +228,85 @@
   <data name="ArgumentConversionCannotParseForOption_Completions" xml:space="preserve">
     <value>Cannot parse argument '{0}' for option '{1}' as expected type '{2}'. Did you mean one of the following?{3}</value>
   </data>
+  <data name="ConstraintConflictsWith" xml:space="preserve">
+    <value>{0} cannot be used with {1}.</value>
+  </data>
+  <data name="ConstraintConflictsWhen" xml:space="preserve">
+    <value>{0} cannot be used when {1} is {2}.</value>
+  </data>
+  <data name="ConstraintMutuallyExclusive" xml:space="preserve">
+    <value>The following cannot be used together: {0}.</value>
+  </data>
+  <data name="ConstraintExclusive" xml:space="preserve">
+    <value>{0} cannot be combined with other options or arguments.</value>
+  </data>
+  <data name="ConstraintExactlyOneMissing" xml:space="preserve">
+    <value>Exactly one of the following is required: {0}.</value>
+  </data>
+  <data name="ConstraintAtLeastOneMissing" xml:space="preserve">
+    <value>At least one of the following is required: {0}.</value>
+  </data>
+  <data name="ConstraintAllOrNone" xml:space="preserve">
+    <value>{0} must be used together with: {1}.</value>
+  </data>
+  <data name="ConstraintRequires" xml:space="preserve">
+    <value>{0} requires: {1}.</value>
+  </data>
+  <data name="ConstraintRequiresAny" xml:space="preserve">
+    <value>{0} requires one of: {1}.</value>
+  </data>
+  <data name="ConstraintRequiresWhen" xml:space="preserve">
+    <value>{0} is required when {1} is {2}.</value>
+  </data>
+  <data name="ConstraintRequiresAnyWhen" xml:space="preserve">
+    <value>One of {0} is required when {1} is {2}.</value>
+  </data>
+  <data name="HelpConstraintConflictsWith" xml:space="preserve">
+    <value>Cannot be used with {0}.</value>
+  </data>
+  <data name="HelpConstraintConflictsWithWhen" xml:space="preserve">
+    <value>Cannot be used with {0} when {1}.</value>
+  </data>
+  <data name="HelpConstraintRequires" xml:space="preserve">
+    <value>Requires {0}.</value>
+  </data>
+  <data name="HelpConstraintRequiresWhen" xml:space="preserve">
+    <value>Requires {0} when {1}.</value>
+  </data>
+  <data name="HelpConstraintRequiresAny" xml:space="preserve">
+    <value>Requires one of {0}.</value>
+  </data>
+  <data name="HelpConstraintRequiresAnyWhen" xml:space="preserve">
+    <value>Requires one of {0} when {1}.</value>
+  </data>
+  <data name="HelpConstraintRequiredBy" xml:space="preserve">
+    <value>Required by {0}.</value>
+  </data>
+  <data name="HelpConstraintRequiredByWhen" xml:space="preserve">
+    <value>Required by {0} when {1}.</value>
+  </data>
+  <data name="HelpConstraintOneOfRequiredBy" xml:space="preserve">
+    <value>One of {0} is required by {1}.</value>
+  </data>
+  <data name="HelpConstraintOneOfRequiredByWhen" xml:space="preserve">
+    <value>One of {0} is required by {1} when {2}.</value>
+  </data>
+  <data name="HelpConstraintExclusive" xml:space="preserve">
+    <value>Cannot be combined with other options or arguments.</value>
+  </data>
+  <data name="HelpConstraintMutuallyExclusive" xml:space="preserve">
+    <value>Only one of {0} can be used.</value>
+  </data>
+  <data name="HelpConstraintExactlyOne" xml:space="preserve">
+    <value>Exactly one of {0} is required.</value>
+  </data>
+  <data name="HelpConstraintAtLeastOne" xml:space="preserve">
+    <value>At least one of {0} is required.</value>
+  </data>
+  <data name="HelpConstraintAllOrNone" xml:space="preserve">
+    <value>{0} must be used together.</value>
+  </data>
+  <data name="HelpConstraintWhenUsed" xml:space="preserve">
+    <value>When {0} is used: {1}</value>
+  </data>
 </root>

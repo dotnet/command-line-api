@@ -32,6 +32,61 @@
         <target state="translated">Manca l'argomento obbligatorio '{0}' per il comando: '{1}'.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConstraintAllOrNone">
+        <source>{0} must be used together with: {1}.</source>
+        <target state="new">{0} must be used together with: {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintAtLeastOneMissing">
+        <source>At least one of the following is required: {0}.</source>
+        <target state="new">At least one of the following is required: {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintConflictsWhen">
+        <source>{0} cannot be used when {1} is {2}.</source>
+        <target state="new">{0} cannot be used when {1} is {2}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintConflictsWith">
+        <source>{0} cannot be used with {1}.</source>
+        <target state="new">{0} cannot be used with {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintExactlyOneMissing">
+        <source>Exactly one of the following is required: {0}.</source>
+        <target state="new">Exactly one of the following is required: {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintExclusive">
+        <source>{0} cannot be combined with other options or arguments.</source>
+        <target state="new">{0} cannot be combined with other options or arguments.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintMutuallyExclusive">
+        <source>The following cannot be used together: {0}.</source>
+        <target state="new">The following cannot be used together: {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintRequires">
+        <source>{0} requires: {1}.</source>
+        <target state="new">{0} requires: {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintRequiresAny">
+        <source>{0} requires one of: {1}.</source>
+        <target state="new">{0} requires one of: {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintRequiresAnyWhen">
+        <source>One of {0} is required when {1} is {2}.</source>
+        <target state="new">One of {0} is required when {1} is {2}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConstraintRequiresWhen">
+        <source>{0} is required when {1} is {2}.</source>
+        <target state="new">{0} is required when {1} is {2}.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DirectoryDoesNotExist">
         <source>Directory does not exist: '{0}'.</source>
         <target state="translated">La directory non esiste: '{0}'.</target>
@@ -85,6 +140,86 @@
       <trans-unit id="HelpCommandsTitle">
         <source>Commands:</source>
         <target state="translated">Comandi:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintAllOrNone">
+        <source>{0} must be used together.</source>
+        <target state="new">{0} must be used together.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintAtLeastOne">
+        <source>At least one of {0} is required.</source>
+        <target state="new">At least one of {0} is required.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintConflictsWith">
+        <source>Cannot be used with {0}.</source>
+        <target state="new">Cannot be used with {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintConflictsWithWhen">
+        <source>Cannot be used with {0} when {1}.</source>
+        <target state="new">Cannot be used with {0} when {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintExactlyOne">
+        <source>Exactly one of {0} is required.</source>
+        <target state="new">Exactly one of {0} is required.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintExclusive">
+        <source>Cannot be combined with other options or arguments.</source>
+        <target state="new">Cannot be combined with other options or arguments.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintMutuallyExclusive">
+        <source>Only one of {0} can be used.</source>
+        <target state="new">Only one of {0} can be used.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintOneOfRequiredBy">
+        <source>One of {0} is required by {1}.</source>
+        <target state="new">One of {0} is required by {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintOneOfRequiredByWhen">
+        <source>One of {0} is required by {1} when {2}.</source>
+        <target state="new">One of {0} is required by {1} when {2}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequiredBy">
+        <source>Required by {0}.</source>
+        <target state="new">Required by {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequiredByWhen">
+        <source>Required by {0} when {1}.</source>
+        <target state="new">Required by {0} when {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequires">
+        <source>Requires {0}.</source>
+        <target state="new">Requires {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequiresAny">
+        <source>Requires one of {0}.</source>
+        <target state="new">Requires one of {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequiresAnyWhen">
+        <source>Requires one of {0} when {1}.</source>
+        <target state="new">Requires one of {0} when {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintRequiresWhen">
+        <source>Requires {0} when {1}.</source>
+        <target state="new">Requires {0} when {1}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HelpConstraintWhenUsed">
+        <source>When {0} is used: {1}</source>
+        <target state="new">When {0} is used: {1}</target>
         <note />
       </trans-unit>
       <trans-unit id="HelpDescriptionTitle">

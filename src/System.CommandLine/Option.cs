@@ -121,6 +121,12 @@ namespace System.CommandLine
         public bool Required { get; set; }
 
         /// <summary>
+        /// Adds a constraint stating that this option must be the only option or argument specified.
+        /// </summary>
+        /// <returns>The added constraint.</returns>
+        public Constraint Exclusive() => AddConstraint(Constraint.Exclusive());
+
+        /// <summary>
         /// Gets the unique set of strings that can be used on the command line to specify the Option.
         /// </summary>
         /// <remarks>The collection does not contain the <see cref="Symbol.Name"/> of the Option.</remarks>
