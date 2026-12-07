@@ -1,4 +1,4 @@
-﻿// Copyright (c) .NET Foundation and contributors. All rights reserved.
+// Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Generic;
@@ -18,6 +18,9 @@ namespace System.CommandLine
         /// </summary>
         internal static string ExpectsOneArgument(OptionResult optionResult)
             => GetResourceString(Properties.Resources.OptionExpectsOneArgument, GetOptionName(optionResult), optionResult.Tokens.Count);
+
+        internal static string FlagDoesNotAcceptArgument(string name)
+            => GetResourceString(Properties.Resources.FlagDoesNotAcceptArgument, name);
 
         /// <summary>
         ///   Interpolates values into a localized string similar to Directory does not exist: {0}.
@@ -234,6 +237,97 @@ namespace System.CommandLine
         internal static string ArgumentConversionCannotParseForOption(string value, string optionAlias, Type expectedType, IEnumerable<string> completions)
             => GetResourceString(Properties.Resources.ArgumentConversionCannotParseForOption_Completions,
                 value, optionAlias, expectedType, Environment.NewLine + string.Join(Environment.NewLine, completions));
+
+        internal static string ConstraintConflictsWith(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintConflictsWith, arg0, arg1);
+
+        internal static string ConstraintConflictsWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.ConstraintConflictsWhen, arg0, arg1, arg2);
+
+        internal static string ConstraintSubcommandConflictsWith(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintSubcommandConflictsWith, arg0, arg1);
+
+        internal static string ConstraintSubcommandConflictsWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.ConstraintSubcommandConflictsWhen, arg0, arg1, arg2);
+
+        internal static string HelpConstraintConflictsWithSubcommands()
+            => GetResourceString(Properties.Resources.HelpConstraintConflictsWithSubcommands);
+
+        internal static string ConstraintMutuallyExclusive(string arg0)
+            => GetResourceString(Properties.Resources.ConstraintMutuallyExclusive, arg0);
+
+        internal static string ConstraintExclusive(string arg0)
+            => GetResourceString(Properties.Resources.ConstraintExclusive, arg0);
+
+        internal static string ConstraintExactlyOneMissing(string arg0)
+            => GetResourceString(Properties.Resources.ConstraintExactlyOneMissing, arg0);
+
+        internal static string ConstraintAtLeastOneMissing(string arg0)
+            => GetResourceString(Properties.Resources.ConstraintAtLeastOneMissing, arg0);
+
+        internal static string ConstraintAllOrNone(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintAllOrNone, arg0, arg1);
+
+        internal static string ConstraintRequires(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintRequires, arg0, arg1);
+
+        internal static string ConstraintRequiresAny(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.ConstraintRequiresAny, arg0, arg1);
+
+        internal static string ConstraintRequiresWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.ConstraintRequiresWhen, arg0, arg1, arg2);
+
+        internal static string ConstraintRequiresAnyWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.ConstraintRequiresAnyWhen, arg0, arg1, arg2);
+
+        internal static string HelpConstraintConflictsWith(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintConflictsWith, arg0);
+
+        internal static string HelpConstraintConflictsWithWhen(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintConflictsWithWhen, arg0, arg1);
+
+        internal static string HelpConstraintRequires(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintRequires, arg0);
+
+        internal static string HelpConstraintRequiresWhen(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintRequiresWhen, arg0, arg1);
+
+        internal static string HelpConstraintRequiresAny(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintRequiresAny, arg0);
+
+        internal static string HelpConstraintRequiresAnyWhen(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintRequiresAnyWhen, arg0, arg1);
+
+        internal static string HelpConstraintRequiredBy(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintRequiredBy, arg0);
+
+        internal static string HelpConstraintRequiredByWhen(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintRequiredByWhen, arg0, arg1);
+
+        internal static string HelpConstraintOneOfRequiredBy(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintOneOfRequiredBy, arg0, arg1);
+
+        internal static string HelpConstraintOneOfRequiredByWhen(string arg0, string arg1, string arg2)
+            => GetResourceString(Properties.Resources.HelpConstraintOneOfRequiredByWhen, arg0, arg1, arg2);
+
+        internal static string HelpConstraintExclusive()
+            => GetResourceString(Properties.Resources.HelpConstraintExclusive);
+
+        internal static string HelpConstraintMutuallyExclusive(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintMutuallyExclusive, arg0);
+
+        internal static string HelpConstraintExactlyOne(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintExactlyOne, arg0);
+
+        internal static string HelpConstraintAtLeastOne(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintAtLeastOne, arg0);
+
+        internal static string HelpConstraintAllOrNone(string arg0)
+            => GetResourceString(Properties.Resources.HelpConstraintAllOrNone, arg0);
+
+        internal static string HelpConstraintWhenUsed(string arg0, string arg1)
+            => GetResourceString(Properties.Resources.HelpConstraintWhenUsed, arg0, arg1);
+
 
         /// <summary>
         /// Interpolates values into a localized string.

@@ -168,6 +168,11 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
 
     }
 
+    // A PowerShell 'if' opening that is true when none of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string NoneOnLine(string[] names)
+        => $"if (-not ($commandElements | Where-Object {{ $_.Extent.Text -cmatch '{HelpExtensions.OptionTokenRegex(names).Replace("'", "''")}' }})) {{";
+
     /// <summary>
     /// Generate completions for the statically-known options, arguments, and subcommands of a given command.
     /// </summary>
@@ -177,7 +182,18 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
 
         foreach (var option in command.HierarchicalOptions())
         {
-            completions.AddRange(GenerateOptionNameCompletions(option));
+            var conflicts = command.ConflictingOptions(option).SelectMany(o => o.Names()).ToArray();
+            if (conflicts.Length == 0)
+            {
+                completions.AddRange(GenerateOptionNameCompletions(option));
+            }
+            else
+            {
+                // offer the option only when no conflicting option is already on the line
+                completions.Add(NoneOnLine(conflicts));
+                completions.AddRange(GenerateOptionNameCompletions(option).Select(c => "    " + c));
+                completions.Add("}");
+            }
         }
 
         foreach (var argument in command.Arguments)
@@ -193,9 +209,18 @@ Register-ArgumentCompleter -Native -CommandName '{{{binaryName}}}' -ScriptBlock 
             }
             var longName = subcommand.Name;
             var description = SanitizeHelpDescription(subcommand);
-            foreach (var subcommandName in subcommand.Names())
+            var subcommandCompletions = subcommand.Names().Select(subcommandName => ParameterValueResult(subcommandName, longName, description)).ToArray();
+            var conflicts = command.OptionsConflictingWithSubcommand(subcommand).SelectMany(o => o.Names()).ToArray();
+            if (conflicts.Length == 0)
             {
-                completions.Add(ParameterValueResult(subcommandName, longName, description));
+                completions.AddRange(subcommandCompletions);
+            }
+            else
+            {
+                // offer the subcommand only when no conflicting option is already on the line
+                completions.Add(NoneOnLine(conflicts));
+                completions.AddRange(subcommandCompletions.Select(c => "    " + c));
+                completions.Add("}");
             }
         }
 

@@ -66,7 +66,7 @@ namespace System.CommandLine
         /// <summary>
         /// Gets or sets the arity of the option.
         /// </summary>
-        public ArgumentArity Arity
+        public virtual ArgumentArity Arity
         {
             get => Argument.Arity;
             set => Argument.Arity = value;
@@ -76,6 +76,14 @@ namespace System.CommandLine
         /// When set to true, this option will be applied to its immediate parent command or commands and recursively to their subcommands.
         /// </summary>
         public bool Recursive { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this option can be used together with a subcommand when its parent command has <see cref="Command.OptionsConflictWithSubcommands"/> set to <see langword="true"/>.
+        /// </summary>
+        public bool AllowWithSubcommands { get; set; }
+
+        internal bool ConflictsWithSubcommandsOf(Command command)
+            => command.OptionsConflictWithSubcommands && !AllowWithSubcommands && this is not Help.HelpOption and not VersionOption;
 
         /// <summary>
         /// Gets the <see cref="Type" /> that the option's parsed tokens will be converted to.
@@ -112,11 +120,19 @@ namespace System.CommandLine
         internal virtual bool Greedy
             => Argument.Arity.MinimumNumberOfValues > 0 && Argument.ValueType != typeof(bool);
 
+        internal virtual bool IsFlag => false;
+
         /// <summary>
         /// Indicates whether the option is required when its parent command is invoked.
         /// </summary>
         /// <remarks>When an option is required and its parent command is invoked without it, an error results.</remarks>
         public bool Required { get; set; }
+
+        /// <summary>
+        /// Adds a constraint stating that this option must be the only option or argument specified.
+        /// </summary>
+        /// <returns>The added constraint.</returns>
+        public Constraint Exclusive() => AddConstraint(Constraint.Exclusive());
 
         /// <summary>
         /// Gets the unique set of strings that can be used on the command line to specify the Option.

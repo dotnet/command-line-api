@@ -87,4 +87,49 @@ public class ZshShellProviderTests(ITestOutputHelper log)
         await _provider.Verify(command, log);
     }
 
+    [Fact]
+    public async Task ConstrainedOptions()
+    {
+        var json = new Flag("--json", "-j");
+        var yaml = new Flag("--yaml");
+        var raw = new Flag("--raw");
+        var format = new Option<string>("--format");
+        var output = new Option<string>("--output");
+        raw.ConflictsWith(json);
+        format.ConflictsWith(raw).When("file");
+        var command = new Command("mycommand") { json, yaml, raw, format, output };
+        command.MutuallyExclusive(json, yaml);
+        await _provider.Verify(command, log);
+    }
+
+    [Fact]
+    public async Task SubcommandConflicts()
+    {
+        var all = new Flag("--all", "-a") { Recursive = true };
+        var keep = new Flag("--keep") { Recursive = true };
+        var sub = new Command("sub", "Conflicts with --all.");
+        var other = new Command("other", "No conflicts.");
+        sub.ConflictsWith(all);
+        var command = new Command("mycommand") { all, keep, sub, other };
+        await _provider.Verify(command, log);
+    }
+
+    [Fact]
+    public async Task OptionsConflictWithSubcommands()
+    {
+        var all = new Flag("--all") { Recursive = true };
+        var verbose = new Flag("--verbose") { Recursive = true, AllowWithSubcommands = true };
+        var command = new Command("mycommand") { all, verbose, new Command("sub", "A subcommand.") };
+        command.OptionsConflictWithSubcommands = true;
+        await _provider.Verify(command, log);
+    }
+
+    [Fact]
+    public async Task SubcommandConflictsEscapeGlobCharacters()
+    {
+        var plus = new Option<string>("--c++", "-?");
+        var sub = new Command("sub", "Conflicts with --c++.");
+        sub.ConflictsWith(plus);
+        await _provider.Verify(new Command("mycommand") { plus, sub }, log);
+    }
 }

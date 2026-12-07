@@ -40,8 +40,11 @@ public class BashShellProvider : IShellProvider
         // generate the words for options and subcommands
         var visibleSubcommands = command.Subcommands.Where(c => !c.Hidden).ToArray();
         // notably, do not generate completions for all option aliases - since a user is tab-completing we can use the longest forms
-        var completionOptions = command.HierarchicalOptions().Where(o => !o.Hidden).Select(o => o.Name).ToArray();
-        var completionSubcommands = visibleSubcommands.Select(x => x.Name).ToArray();
+        var visibleOptions = command.HierarchicalOptions().Where(o => !o.Hidden).ToArray();
+        var optionConflicts = visibleOptions.ToDictionary(o => o, o => command.ConflictingOptions(o).SelectMany(c => c.Names()).ToArray());
+        var completionOptions = visibleOptions.Where(o => optionConflicts[o].Length == 0).Select(o => o.Name).ToArray();
+        var subcommandConflicts = visibleSubcommands.ToDictionary(s => s, s => command.OptionsConflictingWithSubcommand(s).SelectMany(o => o.Names()).ToArray());
+        var completionSubcommands = visibleSubcommands.Where(s => subcommandConflicts[s].Length == 0).Select(x => x.Name).ToArray();
         string[] completionWords = [.. completionSubcommands, .. completionOptions];
 
         // for positional arguments this can be pretty dynamic
@@ -63,6 +66,24 @@ public class BashShellProvider : IShellProvider
 
         // fill in a set of completions for all of the subcommands and flag options for the top-level command
         writer.WriteLine($"""opts="{string.Join(' ', completionWords)}" """);
+        foreach (var subcommand in visibleSubcommands)
+        {
+            var conflicts = subcommandConflicts[subcommand];
+            if (conflicts.Length > 0)
+            {
+                // offer the subcommand only when no conflicting option is already on the line
+                writer.WriteLine($"""[[ {AnyOnLine(conflicts)} ]] || opts="$opts {subcommand.Name}" """);
+            }
+        }
+        foreach (var option in visibleOptions)
+        {
+            var conflicts = optionConflicts[option];
+            if (conflicts.Length > 0)
+            {
+                // offer the option only when no conflicting option is already on the line
+                writer.WriteLine($"""[[ {AnyOnLine(conflicts)} ]] || opts="$opts {option.Name}" """);
+            }
+        }
         foreach (var positionalArgumentCompletion in positionalArgumentCompletions)
         {
             writer.WriteLine($"""opts="$opts {positionalArgumentCompletion}" """);
@@ -220,4 +241,9 @@ public class BashShellProvider : IShellProvider
                 ;;
                 """;
     }
+
+    // A bash test that is true when any of the given option names is already on the line,
+    // on its own or with an attached value ('--name=value' or '--name:value').
+    private static string AnyOnLine(string[] names)
+        => string.Join(" || ", names.Select(c => "\" ${COMP_WORDS[*]} \" == *\" " + c + "\"[\\ =:]*"));
 }

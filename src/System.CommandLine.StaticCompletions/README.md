@@ -66,6 +66,17 @@ rootCommand.Options.Add(nameOption);
 
 > **Note:** Dynamic completions rely on the `[suggest]` directive being present on your root command (it is enabled by default). If you have removed it while dynamic symbols are present, script generation will emit a warning because those completions would silently do nothing.
 
+## Constraints
+
+Generated scripts for bash, zsh, fish, and PowerShell do not offer an option when a conflicting option is already on the command line.
+This uses `ConflictsWith`, `MutuallyExclusive`, `ExactlyOne`, and `Exclusive` constraints.
+The scripts also do not offer a subcommand that conflicts with an option already on the command line, and do not offer a recursive option in a subcommand that it conflicts with.
+`Command.OptionsConflictWithSubcommands` is supported.
+An option is found on the command line in the forms `--name`, `--name=value`, and `--name:value`.
+A value attached directly to a short option, as in `-fvalue`, is not found.
+Constraints with a value condition (`When`) and hidden constraints are not used in static scripts.
+Nushell scripts do not use constraints.
+
 ## Framework Support
 
 * **.NET 8.0+** - Trimming and AOT compatible.

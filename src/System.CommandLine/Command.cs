@@ -89,6 +89,44 @@ namespace System.CommandLine
         internal bool HasValidators => _validators is not null && _validators.Count > 0;
 
         /// <summary>
+        /// Adds a constraint stating that at most one of <paramref name="symbols"/> can be used when this command is invoked.
+        /// </summary>
+        /// <param name="symbols">Two or more options or arguments.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint MutuallyExclusive(params Symbol[] symbols) => AddConstraint(Constraint.MutuallyExclusive(symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that exactly one of <paramref name="symbols"/> must be used when this command is invoked.
+        /// </summary>
+        /// <param name="symbols">Two or more options or arguments.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint ExactlyOne(params Symbol[] symbols) => AddConstraint(Constraint.ExactlyOne(symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that at least one of <paramref name="symbols"/> must be used when this command is invoked.
+        /// </summary>
+        /// <param name="symbols">Two or more options or arguments.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint AtLeastOne(params Symbol[] symbols) => AddConstraint(Constraint.AtLeastOne(symbols));
+
+        /// <summary>
+        /// Adds a constraint stating that either all or none of <paramref name="symbols"/> must be used when this command is invoked.
+        /// </summary>
+        /// <param name="symbols">Two or more options or arguments.</param>
+        /// <returns>The added constraint.</returns>
+        public Constraint AllOrNone(params Symbol[] symbols) => AddConstraint(Constraint.AllOrNone(symbols));
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this command's own options cannot be used together with any of its subcommands.
+        /// </summary>
+        /// <remarks>
+        /// When <see langword="true"/>, using any option from <see cref="Options"/> and then invoking a subcommand, including one that is added later, is an error.
+        /// This also applies to recursive options, whether they appear before or after the subcommand.
+        /// The help and version options, and options where <see cref="Option.AllowWithSubcommands"/> is <see langword="true"/>, are exempt.
+        /// </remarks>
+        public bool OptionsConflictWithSubcommands { get; set; }
+
+        /// <summary>
         /// Gets the unique set of strings that can be used on the command line to specify the command.
         /// </summary>
         /// <remarks>The collection does not contain the <see cref="Symbol.Name"/> of the Command.</remarks>
