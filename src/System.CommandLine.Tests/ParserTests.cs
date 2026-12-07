@@ -188,6 +188,23 @@ namespace System.CommandLine.Tests
                   .BeEquivalentTo("-abc");
         }
 
+        [Theory]
+        [InlineData("-ab")]
+        [InlineData("-ba")]
+        public void Subcommands_do_not_get_unbundled(string input)
+        {
+            RootCommand rootCommand = new()
+            {
+                new Option<bool>("-a"),
+                new Command("-b")
+            };
+
+            ParseResult result = rootCommand.Parse(input);
+
+            result.CommandResult.Command.Should().BeSameAs(rootCommand);
+            result.Errors.Should().NotBeEmpty();
+        }
+
         [Fact]
         public void Required_option_arguments_are_not_unbundled()
         {

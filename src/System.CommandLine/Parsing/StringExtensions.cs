@@ -217,7 +217,8 @@ namespace System.CommandLine.Parsing
                     }
 
                     candidate[1] = alias[i];
-                    if (!knownTokens.TryGetValue(candidate.ToString(), out Token? found))
+                    // Only options can be bundled.
+                    if (!knownTokens.TryGetValue(candidate.ToString(), out Token? found) || found.Type != TokenType.Option)
                     {
                         if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Type == TokenType.Option)
                         {
