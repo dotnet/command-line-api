@@ -103,9 +103,9 @@ namespace System.CommandLine
         /// <inheritdoc />
         public IEnumerator<Command> GetEnumerator()
         {
-            for (int i = 0; i < _items.Count; i++)
+            foreach (object item in _items)
             {
-                yield return this[i];
+                yield return item as Command ?? ((LazyCommand)item).GetCommand(_parent);
             }
         }
 

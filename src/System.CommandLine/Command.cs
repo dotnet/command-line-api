@@ -237,15 +237,15 @@ namespace System.CommandLine
         /// Adds a subcommand that is created by <paramref name="commandFactory"/> only when it is needed.
         /// </summary>
         /// <param name="name">The name of the subcommand. It must be equal to the <see cref="Symbol.Name"/> of the command returned by <paramref name="commandFactory"/>.</param>
-        /// <param name="commandFactory">The factory invoked to create the subcommand when needed.</param>
+        /// <param name="commandFactory">The factory invoked to create the subcommand when needed. It must return a new <see cref="Command"/> instance that does not define any aliases. Sharing a command instance between multiple registrations is not supported.</param>
         public void Add(string name, Func<Command> commandFactory) => SubcommandList.AddLazy(name, commandFactory);
 
         /// <summary>
         /// Adds a subcommand that is created by <paramref name="commandFactory"/> only when it is needed.
         /// </summary>
         /// <param name="name">The name of the subcommand. It must be equal to the <see cref="Symbol.Name"/> of the command returned by <paramref name="commandFactory"/>.</param>
-        /// <param name="aliases">The aliases of the subcommand. The command returned by <paramref name="commandFactory"/> must not define any aliases, they are added to it when it is created.</param>
-        /// <param name="commandFactory">The factory invoked to create the subcommand when needed.</param>
+        /// <param name="aliases">The aliases of the subcommand. The command returned by <paramref name="commandFactory"/> must not define any aliases; these aliases are added to it when it is created.</param>
+        /// <param name="commandFactory">The factory invoked to create the subcommand when needed. It must return a new <see cref="Command"/> instance that does not define any aliases. Sharing a command instance between multiple registrations is not supported.</param>
         public void Add(string name, ReadOnlySpan<string> aliases, Func<Command> commandFactory) => SubcommandList.AddLazy(name, aliases, commandFactory);
 
         /// <summary>
