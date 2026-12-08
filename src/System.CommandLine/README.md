@@ -117,7 +117,7 @@ rootCommand.Subcommands.Add(configCommand);
 // Usage: myapp config get --key "apiUrl"
 ```
 
-For large command trees, subcommands can be registered with a factory and created only when selected or explicitly accessed:
+For large command trees, subcommands can be registered with a factory to defer their creation:
 
 ```csharp
 RootCommand rootCommand = new("Sample command-line app");
@@ -134,8 +134,6 @@ rootCommand.Add("solution", ["sln"], static () =>
     return command;
 });
 ```
-
-The factory is not called when the command is registered or when `Subcommands.Count` is read. Parsing a matching command, reading its list index, or enumerating the subcommands materializes that entry. `Contains`, `IndexOf`, and `Remove` invoke factories only for unmaterialized entries whose registered name matches the name of the supplied command. The factory must return a new command instance whose name matches the registered name and that does not define any aliases. Sharing a command instance between multiple registrations is not supported, because the registered aliases are added to the command when it is created. Aliases must be specified when the command is registered; they are copied at registration, so later changes to the caller's alias array do not change command routing.
 
 ### Using Options in Command Actions
 
