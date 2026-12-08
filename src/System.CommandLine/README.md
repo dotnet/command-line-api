@@ -117,6 +117,24 @@ rootCommand.Subcommands.Add(configCommand);
 // Usage: myapp config get --key "apiUrl"
 ```
 
+For large command trees, subcommands can be registered with a factory to defer their creation:
+
+```csharp
+RootCommand rootCommand = new("Sample command-line app");
+
+rootCommand.Add("build", static () =>
+{
+    return new Command("build", "Build the project");
+});
+
+rootCommand.Add("solution", ["sln"], static () =>
+{
+    Command command = new("solution", "Manage solutions");
+    command.Add("list", static () => new Command("list", "List solutions"));
+    return command;
+});
+```
+
 ### Using Options in Command Actions
 
 Access option values through the ParseResult:
