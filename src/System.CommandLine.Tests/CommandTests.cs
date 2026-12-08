@@ -622,7 +622,7 @@ namespace System.CommandLine.Tests
             root.Add("b", static () => throw new InvalidOperationException("b should not be created"));
             StringWriter output = new();
 
-            root.Parse("a --help").Invoke(new() { Output = output });
+            root.Parse("a --help").Invoke(new() { Output = output }).Should().Be(0);
 
             output.ToString().Should().Contain("description of a");
         }
