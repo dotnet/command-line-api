@@ -169,7 +169,11 @@ namespace System.CommandLine.Parsing
                 {
                     tokenList.Add(Option(first, (Option)subtoken.Symbol!));
 
-                    if (rest is not null)
+                    if (subtoken.Symbol is Option { IsFlag: true })
+                    {
+                        (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(first));
+                    }
+                    else if (rest is not null)
                     {
                         tokenList.Add(Argument(rest));
                     }
@@ -215,6 +219,12 @@ namespace System.CommandLine.Parsing
                 {
                     if (alias[i] == ':' || alias[i] == '=')
                     {
+                        if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Symbol is Option { IsFlag: true } flag)
+                        {
+                            (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(flag.Name));
+                            return true;
+                        }
+
                         tokenList.Add(new Token(alias.Slice(i + 1).ToString(), TokenType.Argument, default, argumentIndex));
                         return true;
                     }
@@ -225,6 +235,12 @@ namespace System.CommandLine.Parsing
                     {
                         if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Type == TokenType.Option)
                         {
+                            if (tokenList[tokenList.Count - 1].Symbol is Option { IsFlag: true } flag)
+                            {
+                                (errorList ??= new()).Add(LocalizationResources.FlagDoesNotAcceptArgument(flag.Name));
+                                return true;
+                            }
+
                             // Invalid_char_in_bundle_causes_rest_to_be_interpreted_as_value
                             tokenList.Add(new Token(alias.Slice(i).ToString(), TokenType.Argument, default, argumentIndex));
                             return true;

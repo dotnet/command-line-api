@@ -19,6 +19,9 @@ namespace System.CommandLine
         internal static string ExpectsOneArgument(OptionResult optionResult)
             => GetResourceString(Properties.Resources.OptionExpectsOneArgument, GetOptionName(optionResult), optionResult.Tokens.Count);
 
+        internal static string FlagDoesNotAcceptArgument(string name)
+            => GetResourceString(Properties.Resources.FlagDoesNotAcceptArgument, name);
+
         /// <summary>
         ///   Interpolates values into a localized string similar to Directory does not exist: {0}.
         /// </summary>

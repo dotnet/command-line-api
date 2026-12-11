@@ -57,6 +57,11 @@
         <target state="translated">檔案或目錄不存在: '{0}'.</target>
         <note />
       </trans-unit>
+      <trans-unit id="FlagDoesNotAcceptArgument">
+        <source>Flag '{0}' does not accept an argument. Specify the flag without a value.</source>
+        <target state="new">Flag '{0}' does not accept an argument. Specify the flag without a value.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HelpAdditionalArgumentsDescription">
         <source>Arguments passed to the application that is being run.</source>
         <target state="new">Arguments passed to the application that is being run.</target>

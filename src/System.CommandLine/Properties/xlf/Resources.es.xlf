@@ -57,6 +57,11 @@
         <target state="translated">El archivo o el directorio no existe: '{0}'.</target>
         <note></note>
       </trans-unit>
+      <trans-unit id="FlagDoesNotAcceptArgument">
+        <source>Flag '{0}' does not accept an argument. Specify the flag without a value.</source>
+        <target state="new">Flag '{0}' does not accept an argument. Specify the flag without a value.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HelpAdditionalArgumentsDescription">
         <source>Arguments passed to the application that is being run.</source>
         <target state="translated">Los argumentos pasaron a la aplicación que se está ejecutando.</target>

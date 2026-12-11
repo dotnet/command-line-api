@@ -85,6 +85,82 @@ delayOption.Validators.Add(result =>
 rootCommand.Options.Add(delayOption);
 ```
 
+### Presence-only Flags
+
+Use `Flag` when an option must not consume a value:
+
+```csharp
+var verbose = new Flag("--verbose", "-v");
+var files = new Argument<string[]>("files");
+var command = new RootCommand { verbose, files };
+
+var result = command.Parse("--verbose true a.txt");
+bool enabled = result.GetValue(verbose); // true
+string[] paths = result.GetValue(files); // ["true", "a.txt"]
+```
+
+`Flag` derives from `Option<bool>` but enforces zero arity.
+It returns false when absent and true when present.
+Repeated flags, including `-vvv`, still return true.
+Attached values such as `--verbose=false`, `--verbose:true`, and `--verbose=` produce parse errors.
+Help shows no value placeholder, and the flag has no default boolean value completions.
+
+Assignments of nonzero arity, a custom parser, or a custom default factory throw `ArgumentException`, including through base references.
+Existing `Option<bool>` behavior is unchanged.
+Use `Option<bool>` when explicit boolean values are needed.
+Like `Option<bool>`, a flag defaults to false and satisfies `Required` when absent.
+Set `DefaultValue` to true for a default-on flag.
+
+A flag can also define aliases that set its value to false:
+
+```csharp
+var color = new Flag("--color")
+{
+    DefaultValue = true
+}.AddNegatedAlias();
+```
+
+`AddNegatedAlias()` generates `--no-color` from the primary name `--color`.
+It removes leading dashes and slashes from the primary name before adding `--no-`.
+Other aliases do not affect the generated name.
+Repeated calls do not add duplicate aliases.
+For other negative spellings, add them to `NegatedAliases` directly.
+
+The positive and negated names are aliases of one option and appear in one help row.
+The last spelling wins when the flag occurs more than once.
+The default value applies when neither spelling appears.
+Attached values remain invalid for either spelling.
+
+### Counting Flags
+
+Use `CountingFlag` to count option occurrences:
+
+```csharp
+var verbose = new CountingFlag("--verbose", "-v");
+var root = new RootCommand { verbose };
+int level = root.Parse("-vvv").GetValue(verbose); // 3
+```
+
+Each occurrence adds one, whether bundled, separate, or specified through an alias.
+An absent counting flag has a count of zero.
+Counting flags have zero arity and reject attached values.
+Following tokens remain available to positional arguments.
+
+Use `CountingFlag<T>` to convert the count with the existing scalar conversion rules:
+
+```csharp
+var verbose = new CountingFlag<Verbosity>("--verbose", "-v");
+var root = new RootCommand { verbose };
+Verbosity level = root.Parse("-vvv").GetValue(verbose); // Verbosity.Trace
+
+enum Verbosity { Normal, Detailed, Diagnostic, Trace }
+```
+
+Enum conversion uses the numeric value, not the member's position.
+Counts without a defined enum value produce a parse error, including zero when the flag is absent.
+Numeric overflow and other conversion failures also produce parse errors.
+Counting flags do not support custom parsers, custom default factories, or nonzero arity.
+
 ### Subcommands
 
 Build complex CLI applications with nested commands:
