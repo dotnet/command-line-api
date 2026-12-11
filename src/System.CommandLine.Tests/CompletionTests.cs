@@ -841,6 +841,34 @@ namespace System.CommandLine.Tests
                        .BeEquivalentTo("--allows-many");
         }
 
+        [Theory]
+        [InlineData("--name alpha --name ", "alpha", "beta")]
+        [InlineData("--name alpha --name b", "beta")]
+        [InlineData("--name alpha --name beta --name ", "alpha", "beta")]
+        public void Repeated_single_value_option_completes_the_final_occurrence(string commandLine, params string[] expectedValues)
+        {
+            var option = new Option<string>("--name").AcceptOnlyFromAmong("alpha", "beta");
+            var command = new RootCommand { option };
+
+            var completions = command.Parse(commandLine).GetCompletions();
+
+            completions.Select(item => item.Label).Should().BeEquivalentTo(expectedValues);
+        }
+
+        [Fact]
+        public void Repeated_single_value_option_with_a_value_is_still_omitted_from_suggestions()
+        {
+            var command = new Command("command")
+            {
+                new Option<string>("--name"),
+                new Option<string>("--other")
+            };
+
+            var completions = command.Parse("--name a --name b ").GetCompletions();
+
+            completions.Select(item => item.Label).Should().BeEquivalentTo("--other");
+        }
+
         [Fact]
         public void When_current_symbol_is_an_option_that_requires_arguments_then_parent_symbol_completions_are_omitted()
         {

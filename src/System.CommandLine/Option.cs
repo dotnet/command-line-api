@@ -66,6 +66,13 @@ namespace System.CommandLine
         /// <summary>
         /// Gets or sets the arity of the option.
         /// </summary>
+        /// <remarks>
+        /// If the option accepts at most one value, the last occurrence determines its value.
+        /// A final occurrence without a value uses the option's normal behavior for a missing argument.
+        /// </remarks>
+        /// <example>
+        /// For an option with an arity of <see cref="ArgumentArity.ExactlyOne"/>, <c>--name first --name second</c> sets the value to <c>second</c>.
+        /// </example>
         public ArgumentArity Arity
         {
             get => Argument.Arity;
@@ -98,14 +105,15 @@ namespace System.CommandLine
         /// Gets a value that indicates whether multiple argument tokens are allowed for each option identifier token.
         /// </summary>
         /// <example>
-        /// If set to <see langword="true"/>, the following command line is valid for passing multiple arguments:
+        /// If set to <see langword="true"/> and the arity permits multiple values, the following command line passes multiple arguments:
         /// <code>
         /// > --opt 1 2 3
         /// </code>
-        /// The following is equivalent and is always valid:
+        /// Multiple values can also be passed using repeated identifiers:
         /// <code>
         /// > --opt 1 --opt 2 --opt 3
         /// </code>
+        /// If the arity permits at most one value, only the final occurrence determines the value, regardless of this setting.
         /// </example>
         public bool AllowMultipleArgumentsPerToken { get; set; }
 

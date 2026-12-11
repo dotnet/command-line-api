@@ -11,6 +11,17 @@ namespace System.CommandLine.Tests
     public class ParseDiagramTests
     {
         [Fact]
+        public void Parse_diagram_shows_effective_value_of_a_repeated_single_value_option()
+        {
+            var option = new Option<string>("--name", "-n");
+            var command = new Command("command") { option };
+
+            var result = command.Parse("-n a --name b");
+
+            result.Diagram().Should().Be("[ command [ -n <b> ] ]");
+        }
+
+        [Fact]
         public void Parse_result_diagram_helps_explain_parse_operation()
         {
             Command command = 

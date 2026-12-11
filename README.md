@@ -21,6 +21,8 @@ Versions are listed at: https://dev.azure.com/dnceng/public/_artifacts/feed/dotn
 
 The System.CommandLine documentation can now be found at [Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/standard/commandline/).
 
+For an option that accepts one value, the last occurrence wins. For example, `--name first --name second` sets `--name` to `second`. Options that accept multiple values can still collect values across repeated occurrences.
+
 ## Code of Conduct
 
 This project has adopted the code of conduct defined by the [Contributor Covenant](https://www.contributor-covenant.org/) to clarify expected behavior in our community. For more information, see the [.NET Foundation Code of Conduct](https://www.dotnetfoundation.org/code-of-conduct)

@@ -50,6 +50,24 @@ namespace System.CommandLine.Tests
             result.GetResult(option).Should().NotBeNull();
         }
 
+        [Theory]
+        [InlineData(true, "command-line")]
+        [InlineData(false, "second")]
+        public void Repeated_single_value_options_follow_response_file_expansion_order(bool responseFileFirst, string expectedValue)
+        {
+            var responseFile = CreateResponseFile("--name first", "--name second");
+            var option = new Option<string>("--name");
+            var commandLine = responseFileFirst
+                ? $"@{responseFile} --name command-line"
+                : $"--name command-line @{responseFile}";
+
+            var result = new RootCommand { option }.Parse(commandLine);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(option).Should().Be(expectedValue);
+            result.GetResult(option).IdentifierTokenCount.Should().Be(3);
+        }
+
         [Fact]
         public void When_response_file_is_specified_it_loads_options_with_arguments_from_response_file()
         {

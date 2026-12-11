@@ -254,6 +254,18 @@ namespace System.CommandLine.Parsing
         {
             var argument = optionResult.Option.Argument;
 
+            if (!(_symbolResultTree.TryGetValue(argument, out SymbolResult? symbolResult)
+                && symbolResult is ArgumentResult argumentResult))
+            {
+                argumentResult = new ArgumentResult(argument, _symbolResultTree, optionResult);
+                _symbolResultTree.Add(argument, argumentResult);
+            }
+            else if (argument.Arity.MaximumNumberOfValues <= 1)
+            {
+                // Keep the option's token history, but validate and convert only its final occurrence.
+                argumentResult.ClearTokens();
+            }
+
             var contiguousTokens = 0;
             int argumentCount = 0;
 
@@ -277,17 +289,6 @@ namespace System.CommandLine.Parsing
                     break;
                 }
 
-                if (!(_symbolResultTree.TryGetValue(argument, out SymbolResult? symbolResult)
-                    && symbolResult is ArgumentResult argumentResult))
-                {
-                    argumentResult = new ArgumentResult(
-                            argument,
-                            _symbolResultTree,
-                            optionResult);
-
-                    _symbolResultTree.Add(argument, argumentResult);
-                }
-
                 argumentResult.AddToken(CurrentToken);
                 optionResult.AddToken(CurrentToken);
 
@@ -300,15 +301,6 @@ namespace System.CommandLine.Parsing
                 if (!optionResult.Option.AllowMultipleArgumentsPerToken)
                 {
                     return;
-                }
-            }
-
-            if (argumentCount == 0)
-            {
-                if (!_symbolResultTree.ContainsKey(argument))
-                {
-                    var argumentResult = new ArgumentResult(argument, _symbolResultTree, optionResult);
-                    _symbolResultTree.Add(argument, argumentResult);
                 }
             }
         }
