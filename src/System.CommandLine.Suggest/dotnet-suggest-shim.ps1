@@ -15,8 +15,10 @@ if ($availableToCompleteArray -contains "dotnet-suggest" -or (Get-Command "dotne
         $fullpath = (Get-Command $commandAst.CommandElements[0]).Source
 
         $arguments = $commandAst.Extent.ToString().Replace('"', '\"')
+        # Quote the inserted value, including typographic quotes PowerShell treats as delimiters.
         dotnet-suggest get -e $fullpath --position $cursorPosition -- "$arguments" | ForEach-Object {
-            [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+            $completionText = "'" + ($_ -replace '[\u0027\u2018\u2019\u201A\u201B]', '$&$&') + "'"
+            [System.Management.Automation.CompletionResult]::new($completionText, $_, 'ParameterValue', $_)
         }
     }    
 }

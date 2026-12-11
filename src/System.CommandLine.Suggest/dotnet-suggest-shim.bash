@@ -3,17 +3,17 @@ _dotnet_bash_complete()
     local fullpath=$(type -p "${COMP_WORDS[0]}")
     local completions=$(dotnet-suggest get --executable "${fullpath}" --position "${COMP_POINT}" -- "${COMP_LINE}")
 
-    # filter suggestions by word to complete.
     local word="${COMP_WORDS[COMP_CWORD]}"
-    local IFS=$'\n'
-    local suggestions=($(compgen -W "$completions" -- "$word"))
+    local completion escaped
+    COMPREPLY=()
 
-    # format suggestions as shell input.
-    for i in "${!suggestions[@]}"; do
-        suggestions[i]="$(printf '%q' "${suggestions[$i]}")"
-    done
-
-    COMPREPLY=("${suggestions[@]}")
+    # compgen -W evaluates shell expansions in its word list. Treat each record as data instead.
+    while IFS= read -r completion; do
+        if [[ -n $completion && $completion == "$word"* ]]; then
+            printf -v escaped '%q' "$completion"
+            COMPREPLY+=("$escaped")
+        fi
+    done <<< "$completions"
 }
 
 _dotnet_bash_register_complete()
@@ -25,4 +25,4 @@ _dotnet_bash_register_complete()
 }
 
 _dotnet_bash_register_complete
-export DOTNET_SUGGEST_SCRIPT_VERSION="1.0.3"
+export DOTNET_SUGGEST_SCRIPT_VERSION="1.0.4"

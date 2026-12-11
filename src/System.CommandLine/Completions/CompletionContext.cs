@@ -42,6 +42,12 @@ namespace System.CommandLine.Completions
         internal bool IsEmpty => ReferenceEquals(this, _empty);
 
         /// <summary>
+        /// Gets the last token that is not a directive, which holds the command line text to complete.
+        /// </summary>
+        internal static Token? LastNonDirectiveToken(ParseResult parseResult) =>
+            parseResult.Tokens.LastOrDefault(t => t.Type != TokenType.Directive);
+
+        /// <summary>
         /// Gets the text to be matched for completion, which can be used to filter a list of completions.
         /// </summary>
         /// <param name="parseResult">A parse result.</param>
@@ -51,7 +57,7 @@ namespace System.CommandLine.Completions
             ParseResult parseResult,
             int? position = null)
         {
-            Token? lastToken = parseResult.Tokens.LastOrDefault(t => t.Type != TokenType.Directive);
+            Token? lastToken = LastNonDirectiveToken(parseResult);
 
             string? textToMatch = null;
             string? rawInput = parseResult.CommandLineText;
