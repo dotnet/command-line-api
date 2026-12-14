@@ -1,11 +1,11 @@
 {
   "sdk": {
-    "version": "11.0.100",
+    "version": "11.0.101",
     "allowPrerelease": true,
     "rollForward": "major"
   },
   "tools": {
-    "dotnet": "11.0.100",
+    "dotnet": "11.0.101",
     "runtimes": {
       "dotnet": [
         "10.0.2"
@@ -13,6 +13,6 @@
     }
   },
   "msbuild-sdks": {
-    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26577.113"
+    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26613.109"
   }
 }
