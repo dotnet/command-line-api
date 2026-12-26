@@ -135,6 +135,64 @@ rootCommand.Add("solution", ["sln"], static () =>
 });
 ```
 
+### Show Help for All Commands
+
+By default, `--help` shows one command and lists its immediate subcommands. To print the help for an entire command tree, add a separate `--help-all` option on the root command. This keeps `myapp config --help` focused on `config`.
+
+```csharp
+using System.CommandLine;
+using System.CommandLine.Help;
+using System.CommandLine.Invocation;
+
+var rootCommand = new RootCommand("My application");
+var config = new Command("config", "Configure the application");
+config.Subcommands.Add(new Command("get", "Get a configuration value"));
+config.Subcommands.Add(new Command("set", "Set a configuration value"));
+rootCommand.Subcommands.Add(config);
+
+rootCommand.Options.Add(new HelpOption("--help-all")
+{
+    Description = "Show help for all commands",
+    Recursive = false,
+    Action = new HelpAllAction()
+});
+
+return rootCommand.Parse(args).Invoke();
+
+sealed class HelpAllAction : SynchronousCommandLineAction
+{
+    public override bool ClearsParseErrors => true;
+
+    public override int Invoke(ParseResult parseResult)
+    {
+        var help = new HelpAction();
+        WriteHelp(parseResult);
+        return 0;
+
+        void WriteHelp(ParseResult result)
+        {
+            help.Invoke(result);
+
+            foreach (Command child in result.CommandResult.Command.Subcommands)
+            {
+                if (child.Hidden)
+                {
+                    continue;
+                }
+
+                ParseResult childResult = child.Parse(["--help"]);
+                childResult.InvocationConfiguration.Output = result.InvocationConfiguration.Output;
+                WriteHelp(childResult);
+            }
+        }
+    }
+}
+```
+
+`myapp --help-all` prints help for `myapp`, `myapp config`, `myapp config get`, and `myapp config set`. The action skips hidden commands and their descendants. It invokes `HelpAction` directly for each command, so command handlers do not run.
+
+Visiting the tree creates subcommands registered with factories. Parsing each command can also run its validators. Use `ClearsParseErrors` so missing required arguments don't prevent help from being displayed.
+
 ### Using Options in Command Actions
 
 Access option values through the ParseResult:
