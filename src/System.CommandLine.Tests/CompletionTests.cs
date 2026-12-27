@@ -35,6 +35,24 @@ namespace System.CommandLine.Tests
                 .BeEquivalentTo("one", "two", "three");
         }
 
+        [Theory]
+        [InlineData(" ")]
+        [InlineData("\t")]
+        [InlineData("\r")]
+        [InlineData("\n")]
+        [InlineData("\r\n")]
+        [InlineData("\u00a0")]
+        public void GetCompletions_matches_option_values_after_parser_whitespace(string separator)
+        {
+            var option = new Option<string>("--fruit");
+            option.CompletionSources.Add("apple", "banana");
+            var command = new Command("the-command") { option };
+
+            var completions = command.Parse($"the-command --fruit{separator}ap").GetCompletions();
+
+            completions.Select(item => item.Label).Should().BeEquivalentTo("apple");
+        }
+
         [Fact]
         public void Command_GetCompletions_returns_available_option_aliases()
         {
