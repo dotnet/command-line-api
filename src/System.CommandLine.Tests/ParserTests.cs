@@ -325,6 +325,80 @@ namespace System.CommandLine.Tests
             result.GetResult(optionC).Should().BeNull();
         }
 
+        [Theory] // https://github.com/dotnet/command-line-api/issues/2870
+        [InlineData("-npreview")]
+        [InlineData("-pnpreview")]
+        public void Optional_value_that_starts_with_a_flag_alias_is_not_split_into_flags(string input)
+        {
+            var nameOption = new Option<string>("-n") { Arity = ArgumentArity.ZeroOrOne };
+            var previewOption = new Option<bool>("-p");
+            var command = new RootCommand { nameOption, previewOption };
+
+            var result = command.Parse(input);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(nameOption).Should().Be("preview");
+        }
+
+        [Fact]
+        public void Optional_value_is_not_split_when_the_flag_is_a_nullable_bool()
+        {
+            var nameOption = new Option<string>("-n") { Arity = ArgumentArity.ZeroOrOne };
+            var previewOption = new Option<bool?>("-p");
+            var command = new RootCommand { nameOption, previewOption };
+
+            var result = command.Parse("-npreview");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(nameOption).Should().Be("preview");
+        }
+
+        [Fact]
+        public void Optional_value_of_a_collection_option_is_not_split_into_flags()
+        {
+            var nameOption = new Option<string[]>("-n") { Arity = ArgumentArity.ZeroOrMore };
+            var previewOption = new Option<bool>("-p");
+            var command = new RootCommand { nameOption, previewOption };
+
+            var result = command.Parse("-npreview");
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(nameOption).Should().BeEquivalentTo("preview");
+            result.GetValue(previewOption).Should().BeFalse();
+        }
+
+        [Fact]
+        public void Part_of_an_optional_value_is_not_bound_to_a_command_argument()
+        {
+            var nameOption = new Option<string>("-n") { Arity = ArgumentArity.ZeroOrOne };
+            var previewOption = new Option<bool>("-p");
+            var pathArgument = new Argument<string>("path") { Arity = ArgumentArity.ZeroOrOne };
+            var command = new RootCommand { nameOption, previewOption, pathArgument };
+
+            var result = command.Parse("-npreview");
+
+            result.GetValue(nameOption).Should().Be("preview");
+            result.GetValue(pathArgument).Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData("-npq")]
+        [InlineData("-npqtrue")]
+        public void Flags_after_an_option_with_an_optional_value_can_still_be_bundled(string input)
+        {
+            var nameOption = new Option<string>("-n") { Arity = ArgumentArity.ZeroOrOne };
+            var previewOption = new Option<bool>("-p");
+            var quietOption = new Option<bool>("-q");
+            var command = new RootCommand { nameOption, previewOption, quietOption };
+
+            var result = command.Parse(input);
+
+            result.Errors.Should().BeEmpty();
+            result.GetValue(nameOption).Should().BeNull();
+            result.GetValue(previewOption).Should().BeTrue();
+            result.GetValue(quietOption).Should().BeTrue();
+        }
+
         [Fact]
         public void Parser_root_Options_can_be_specified_multiple_times_and_their_arguments_are_collated()
         {

@@ -210,6 +210,11 @@ namespace System.CommandLine.Parsing
             {
                 int tokensBefore = tokenList.Count;
 
+                // The latest option in the bundle whose value is optional: where the text after its alias starts,
+                // and how many tokens there were once the option itself had been added.
+                int optionalValueStart = -1;
+                int optionalValueTokenCount = 0;
+
                 Span<char> candidate = ['-', '-'];
                 for (int i = 0; i < alias.Length; i++)
                 {
@@ -226,7 +231,19 @@ namespace System.CommandLine.Parsing
                         if (tokensBefore != tokenList.Count && tokenList[tokenList.Count - 1].Type == TokenType.Option)
                         {
                             // Invalid_char_in_bundle_causes_rest_to_be_interpreted_as_value
-                            tokenList.Add(new Token(alias.Slice(i).ToString(), TokenType.Argument, default, argumentIndex));
+                            string value = alias.Slice(i).ToString();
+
+                            // When the rest would go to a flag that cannot take it, the characters read as flags
+                            // were the start of an earlier option's value, as in -npreview with -n and -p.
+                            if (optionalValueStart >= 0 &&
+                                !((Option)tokenList[tokenList.Count - 1].Symbol!).AcceptsAttachedValue &&
+                                !bool.TryParse(value, out _))
+                            {
+                                tokenList.RemoveRange(optionalValueTokenCount, tokenList.Count - optionalValueTokenCount);
+                                value = alias.Slice(optionalValueStart).ToString();
+                            }
+
+                            tokenList.Add(new Token(value, TokenType.Argument, default, argumentIndex));
                             return true;
                         }
 
@@ -243,6 +260,12 @@ namespace System.CommandLine.Parsing
                         }
                         tokenList.Add(new Token(alias.Slice(index).ToString(), TokenType.Argument, default, argumentIndex));
                         return true;
+                    }
+
+                    if (((Option)found.Symbol!).AcceptsAttachedValue)
+                    {
+                        optionalValueStart = i + 1;
+                        optionalValueTokenCount = tokenList.Count;
                     }
                 }
 

@@ -112,6 +112,12 @@ namespace System.CommandLine
         internal virtual bool Greedy
             => Argument.Arity.MinimumNumberOfValues > 0 && Argument.ValueType != typeof(bool);
 
+        // Greedy asks whether the next token has to be this option's value. This asks only whether the option
+        // takes a value at all, which decides who owns the rest of a bundled token such as -nvalue.
+        internal bool AcceptsAttachedValue
+            => Argument.Arity.MaximumNumberOfValues > 0 &&
+               (Nullable.GetUnderlyingType(Argument.ValueType) ?? Argument.ValueType) != typeof(bool);
+
         /// <summary>
         /// Indicates whether the option is required when its parent command is invoked.
         /// </summary>
