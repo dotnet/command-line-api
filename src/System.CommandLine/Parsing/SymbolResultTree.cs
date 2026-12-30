@@ -63,7 +63,16 @@ namespace System.CommandLine.Parsing
 
         internal void AddUnmatchedToken(Token token, CommandResult commandResult, CommandResult rootCommandResult)
         {
-            (UnmatchedTokens ??= new()).Add(token);
+            UnmatchedTokens ??= new();
+
+            // OnlyTake can add tokens that precede the ones that are already unmatched on the command line.
+            int index = UnmatchedTokens.Count;
+            while (index > 0 && UnmatchedTokens[index - 1].Position > token.Position)
+            {
+                index--;
+            }
+
+            UnmatchedTokens.Insert(index, token);
 
             if (commandResult.Command.TreatUnmatchedTokensAsErrors)
             {
