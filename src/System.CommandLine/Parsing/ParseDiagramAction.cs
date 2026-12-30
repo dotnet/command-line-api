@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections;
+using System.Collections.Generic;
 using System.CommandLine.Binding;
 using System.CommandLine.Invocation;
 using System.Linq;
@@ -146,8 +147,11 @@ namespace System.CommandLine.Parsing
                         builder.Append(((CommandResult)symbolResult).IdentifierToken.Value);
                     }
 
-                    foreach (SymbolResult child in symbolResult.SymbolResultTree.GetChildren(symbolResult))
+                    List<SymbolResult> children = new(symbolResult.SymbolResultTree.GetChildren(symbolResult));
+                    for (var i = 0; i < children.Count; i++)
                     {
+                        SymbolResult child = children[i];
+
                         if (child is ArgumentResult arg &&
                             (arg.Argument.ValueType == typeof(bool) ||
                              arg.Argument.Arity.MaximumNumberOfValues == 0))
@@ -158,6 +162,9 @@ namespace System.CommandLine.Parsing
                         builder.Append(' ');
 
                         Diagram(builder, child, parseResult);
+
+                        // Converting an argument can add results for the arguments after it.
+                        children.AddRange(symbolResult.SymbolResultTree.GetChildren(symbolResult).Except(children).ToArray());
                     }
 
                     builder.Append(" ]");
